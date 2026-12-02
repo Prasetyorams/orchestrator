@@ -72,7 +72,7 @@ class ExternalAppServicesTest {
         FakeApps apps = new FakeApps();
         apps.byClient.put("oo_app_uji", new ExternalAppRepository.Credentials(UUID.randomUUID(), UUID.randomUUID(),
                 "External Scheduler", HASH, status, 900, 1, secretExpiresAt,
-                Set.of(ExternalScopes.JOBS_CREATE, ExternalScopes.JOBS_READ, ExternalScopes.PROCESSES_READ)));
+                Set.of("OR.Jobs", ExternalScopes.EXECUTION_READ)));
         return apps;
     }
 
@@ -85,13 +85,13 @@ class ExternalAppServicesTest {
     void issuesToken() {
         FakeApps apps = apps("Active", null);
         OAuthTokenService.Result result = service(apps).issue("client_credentials", "oo_app_uji", SECRET,
-                "jobs:create processes:read jobs:read", "10.0.0.1", "kor-1");
+                "OR.Jobs.Write OR.Execution.Read OR.Jobs.Read", "10.0.0.1", "kor-1");
 
         assertEquals(HttpStatus.OK, result.status());
         assertEquals("Bearer", result.body().get("token_type"));
         assertEquals(900, result.body().get("expires_in"));
-        assertEquals("processes:read jobs:read jobs:create", result.body().get("scope"));
-        assertEquals(Set.of("jobs:create", "jobs:read", "processes:read"),
+        assertEquals("OR.Execution.Read OR.Jobs.Read OR.Jobs.Write", result.body().get("scope"));
+        assertEquals(Set.of("OR.Jobs.Write", "OR.Jobs.Read", "OR.Execution.Read"),
                 tokens.parse((String) result.body().get("access_token")).scopes());
         assertEquals(1, apps.tokensIssued);
         assertEquals(List.of("Token diterbitkan|200|null|POST /api/oauth/token"), apps.audit);
@@ -129,7 +129,12 @@ class ExternalAppServicesTest {
                 .issue("client_credentials", "oo_app_uji", SECRET, null, "ip", "k").body().get("error"));
 
         assertEquals("invalid_scope", service(apps("Active", null))
-                .issue("client_credentials", "oo_app_uji", SECRET, "jobs:cancel", "ip", "k").body().get("error"));
+                .issue("client_credentials", "oo_app_uji", SECRET, "OR.Queues.Read", "ip", "k").body().get("error"));
+        assertEquals("invalid_scope", service(apps("Active", null))
+                .issue("client_credentials", "oo_app_uji", SECRET, "OR.Execution", "ip", "k").body().get("error"),
+                "OR.Execution.Read tidak mencakup OR.Execution");
+        assertEquals(HttpStatus.OK, service(apps("Active", null))
+                .issue("client_credentials", "oo_app_uji", SECRET, "jobs:create", "ip", "k").status(), "nama V27 masih diterima");
         assertEquals("invalid_scope", service(apps("Active", null))
                 .issue("client_credentials", "oo_app_uji", SECRET, "admin:all", "ip", "k").body().get("error"));
     }

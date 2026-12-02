@@ -35,13 +35,28 @@ public class ExternalApiAuditInterceptor implements HandlerInterceptor {
     private static final String CORRELATION_ATTRIBUTE = ExternalApiAuditInterceptor.class.getName() + ".correlation";
     private static final Pattern SAFE_CORRELATION = Pattern.compile("[A-Za-z0-9._:-]{1,64}");
 
-    private static final Map<String, String> ACTIONS = Map.of(
-            "GET /api/external/v1/processes", "Daftar proses",
-            "GET /api/external/v1/folders", "Daftar folder",
-            "POST /api/external/v1/jobs", "Jalankan job",
-            "GET /api/external/v1/jobs", "Daftar job",
-            "GET /api/external/v1/jobs/{id}", "Lihat job",
-            "POST /api/external/v1/jobs/{id}/cancel", "Batalkan job");
+    private static final Map<String, String> ACTIONS = Map.ofEntries(
+            Map.entry("GET /api/external/v1/processes", "Daftar proses"),
+            Map.entry("GET /api/external/v1/processes/{id}", "Lihat proses"),
+            Map.entry("GET /api/external/v1/folders", "Daftar folder"),
+            Map.entry("POST /api/external/v1/jobs", "Jalankan job"),
+            Map.entry("GET /api/external/v1/jobs", "Daftar job"),
+            Map.entry("GET /api/external/v1/jobs/{id}", "Lihat job"),
+            Map.entry("POST /api/external/v1/jobs/{id}/cancel", "Batalkan job"),
+            Map.entry("GET /api/external/v1/triggers", "Daftar pemicu"),
+            Map.entry("POST /api/external/v1/triggers/{id}/enable", "Nyalakan pemicu"),
+            Map.entry("POST /api/external/v1/triggers/{id}/disable", "Matikan pemicu"),
+            Map.entry("GET /api/external/v1/queues", "Daftar antrean"),
+            Map.entry("GET /api/external/v1/queues/{name}/items", "Daftar butir antrean"),
+            Map.entry("POST /api/external/v1/queues/{name}/items", "Tambah butir antrean"),
+            Map.entry("GET /api/external/v1/assets", "Daftar aset"),
+            Map.entry("GET /api/external/v1/assets/{name}", "Lihat aset"),
+            Map.entry("PUT /api/external/v1/assets/{name}", "Ubah aset"),
+            Map.entry("GET /api/external/v1/machines", "Daftar mesin"),
+            Map.entry("GET /api/external/v1/robots", "Daftar robot"),
+            Map.entry("GET /api/external/v1/logs", "Baca catatan"),
+            Map.entry("GET /api/external/v1/audit", "Baca audit"),
+            Map.entry("GET /api/external/v1/calendars", "Daftar kalender"));
 
     private final ExternalAppRepository repository;
 

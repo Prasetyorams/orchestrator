@@ -23,7 +23,7 @@ ACCESS_TOKEN=$(curl -sS --fail-with-body -X POST "$OO_BASE_URL/api/oauth/token" 
   --data-urlencode "grant_type=client_credentials" \
   --data-urlencode "client_id=$OO_CLIENT_ID" \
   --data-urlencode "client_secret=$OO_CLIENT_SECRET" \
-  --data-urlencode "scope=jobs:create jobs:read processes:read" | jq -r .access_token)
+  --data-urlencode "scope=OR.Jobs OR.Execution.Read" | jq -r .access_token)
 
 # 2. Jalankan job. Idempotency-Key yang sama untuk percobaan ulang permintaan yang sama
 #    mencegah job ganda kalau jawaban pertama hilang di jalan.

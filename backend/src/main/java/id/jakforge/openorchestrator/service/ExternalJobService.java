@@ -84,6 +84,14 @@ public class ExternalJobService {
                 .map(row -> processView(app, row)).toList();
     }
 
+    public Map<String, Object> process(ExternalAppContext app, String idText) {
+        UUID processId = Uuids.parseOrNull(idText);
+        if (processId == null) throw ApiException.notFound(PROCESS_NOT_FOUND).withCode("ProcessNotFound");
+        return repository.findAccessibleProcesses(app.tenantId(), app.appId(), processId).stream().findFirst()
+                .map(row -> processView(app, row))
+                .orElseThrow(() -> ApiException.notFound(PROCESS_NOT_FOUND).withCode("ProcessNotFound"));
+    }
+
     public List<Map<String, Object>> folders(ExternalAppContext app) {
         return repository.findAccessibleFolders(app.appId()).stream().map(row -> {
             Map<String, Object> folder = new LinkedHashMap<>();

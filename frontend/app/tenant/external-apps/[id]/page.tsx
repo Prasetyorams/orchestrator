@@ -13,7 +13,7 @@ import { Badge, Button, Card, CardHeader, Galat } from "@/components/ui/primitiv
 import { DataTable } from "@/components/DataTable";
 import { JudulHalaman } from "@/components/HalamanFolder";
 import {
-  ARTI_SCOPE,
+  artiScope,
   DialogGantiSecret,
   DialogHapusAplikasi,
   DialogSecret,
@@ -141,7 +141,7 @@ export default function RincianAplikasiEksternal() {
                 {a.scopes.map((s) => (
                   <li key={s}>
                     <code className="text-xs font-semibold">{s}</code>
-                    <span className="block text-xs text-muted">{t(ARTI_SCOPE[s] ?? s)}</span>
+                    <span className="block text-xs text-muted">{artiScope(s, t)}</span>
                   </li>
                 ))}
               </Daftar>

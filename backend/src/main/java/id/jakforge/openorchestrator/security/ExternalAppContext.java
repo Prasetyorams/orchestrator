@@ -22,7 +22,8 @@ public record ExternalAppContext(UUID appId, UUID tenantId, String name, String 
         throw new IllegalStateException("Permintaan ini belum melewati autentikasi aplikasi eksternal.");
     }
 
+    /** Scope .Read/.Write yang diminta endpoint; OR.X memenuhi keduanya (V28). */
     public boolean has(String scope) {
-        return scopes.contains(scope);
+        return ExternalScopes.covers(scopes, scope);
     }
 }

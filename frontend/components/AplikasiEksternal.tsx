@@ -14,14 +14,33 @@ import { useT } from "@/lib/i18n";
 import { Button, Galat, IconButton } from "@/components/ui/primitives";
 import { Dialog, Isian, kelasIsian } from "@/components/Dialog";
 
-/** Arti setiap scope, untuk layar. Kodenya tetap nama OAuth yang dikirim ke server. */
-export const ARTI_SCOPE: Record<string, string> = {
-  "processes:read": "Lihat proses yang diizinkan",
-  "jobs:read": "Lihat status job milik aplikasi ini",
-  "jobs:create": "Jalankan proses yang diizinkan (buat job)",
-  "jobs:cancel": "Batalkan job milik aplikasi ini",
-  "folders:read": "Lihat folder yang diizinkan",
+/** Sumber scope OR.* (V28) dan isinya di Open Orchestrator, untuk layar. */
+const SUMBER_SCOPE: Record<string, string> = {
+  Administration: "administrasi (kalender hari non-kerja)",
+  Assets: "aset",
+  Audit: "audit",
+  Execution: "eksekusi (proses)",
+  Folders: "folder",
+  Jobs: "job dan pemicu",
+  Machines: "mesin",
+  Monitoring: "pemantauan (catatan)",
+  Queues: "antrean",
+  Robots: "robot",
 };
+
+/** Sumber yang punya akses tulis lewat API eksternal (OR.X.Write). */
+const BISA_TULIS = new Set(["Assets", "Jobs", "Queues"]);
+
+/** Arti satu scope, seperti daftar Application Scope(s) di UiPath. Kodenya tetap nama OAuth. */
+export function artiScope(scope: string, t: (teks: string, ...nilai: (string | number)[]) => string): string {
+  const [, sumber, akses] = scope.split(".");
+  const nama = t(SUMBER_SCOPE[sumber] ?? sumber);
+  if (akses === "Read") return t("Akses baca {0} di Orchestrator", nama);
+  if (akses === "Write") return t("Akses tulis {0} di Orchestrator", nama);
+  return BISA_TULIS.has(sumber)
+    ? t("Akses baca dan tulis {0} di Orchestrator", nama)
+    : t("Akses baca {0} di Orchestrator (tulis belum tersedia)", nama);
+}
 
 /** Pilihan masa berlaku client secret; null = tidak kedaluwarsa. */
 const MASA_SECRET: { hari: number | null; label: string }[] = [
@@ -80,6 +99,12 @@ export function FormAplikasi({
   const [aktif, setAktif] = useState(true);
   const [masaSecret, setMasaSecret] = useState<number | null>(null);
   const [galat, setGalat] = useState("");
+  const [cariScope, setCariScope] = useState("");
+
+  const semuaScope = setelan.data?.scopes ?? [];
+  const scopeTampil = semuaScope.filter(
+    (s) => !cariScope.trim() || (s + " " + artiScope(s, t)).toLowerCase().includes(cariScope.trim().toLowerCase()),
+  );
 
   const minMenit = Math.ceil((setelan.data?.tokenTtlMinSeconds ?? 300) / 60);
   const maksMenit = Math.floor((setelan.data?.tokenTtlMaxSeconds ?? 3600) / 60);
@@ -152,18 +177,45 @@ export function FormAplikasi({
       </Isian>
 
       <fieldset className="mb-3">
-        <legend className="mb-1 text-xs font-medium text-muted">{t("Scope yang diberikan")} *</legend>
-        <div className="grid gap-1 sm:grid-cols-2">
-          {(setelan.data?.scopes ?? Object.keys(ARTI_SCOPE)).map((s) => (
-            <label key={s} className="flex items-start gap-2 rounded-lg border border-line px-3 py-2 text-sm">
+        <legend className="mb-1 text-xs font-medium text-muted">
+          {t("Application Scope(s)")} * <span className="font-normal">({t("{0} dipilih", scope.length)})</span>
+        </legend>
+        <input
+          type="search"
+          value={cariScope}
+          onChange={(e) => setCariScope(e.target.value)}
+          placeholder={t("Cari scope...")}
+          aria-label={t("Cari scope...")}
+          className={`${kelasIsian} mb-2`}
+        />
+        <div className="max-h-64 overflow-y-auto rounded-lg border border-line p-2">
+          <label className="flex items-center gap-2 border-b border-line px-1 pb-1.5 text-sm font-medium">
+            <input
+              type="checkbox"
+              checked={scopeTampil.length > 0 && scopeTampil.every((s) => scope.includes(s))}
+              onChange={(e) =>
+                setScope(e.target.checked
+                  ? [...new Set([...scope, ...scopeTampil])]
+                  : scope.filter((s) => !scopeTampil.includes(s)))
+              }
+              className="h-4 w-4"
+            />
+            {t("Pilih semua")}
+          </label>
+          {scopeTampil.map((s) => (
+            <label key={s} className="flex items-start gap-2 px-1 py-1 text-sm">
               <input type="checkbox" checked={scope.includes(s)} onChange={() => setScope(alih(scope, s))} className="mt-0.5 h-4 w-4" />
               <span>
                 <code className="text-xs font-semibold text-ink">{s}</code>
-                <span className="block text-xs text-muted">{t(ARTI_SCOPE[s] ?? s)}</span>
+                <span className="block text-xs text-muted">{artiScope(s, t)}</span>
               </span>
             </label>
           ))}
+          {!scopeTampil.length && !setelan.isLoading ? <p className="px-1 text-xs text-muted">{t("Tidak ada scope yang cocok.")}</p> : null}
         </div>
+        <p className="mt-1 text-xs text-muted">
+          {t("OR.X = baca dan tulis; OR.X.Read = baca saja; OR.X.Write = tulis saja. Pilih yang paling sempit yang dibutuhkan.")}
+        </p>
       </fieldset>
 
       <div className="grid gap-x-4 sm:grid-cols-2">

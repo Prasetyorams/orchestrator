@@ -6,6 +6,7 @@ import id.jakforge.openorchestrator.audit.ExternalApiAuditInterceptor;
 import id.jakforge.openorchestrator.common.ApiException;
 import id.jakforge.openorchestrator.security.ExternalAppContext;
 import id.jakforge.openorchestrator.service.ExternalJobService;
+import id.jakforge.openorchestrator.service.ExternalResourceService;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -13,6 +14,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -40,11 +42,18 @@ public class ExternalApiController {
     };
 
     private final ExternalJobService externalJobService;
+    private final ExternalResourceService externalResourceService;
     private final ObjectMapper objectMapper;
 
     @GetMapping("/processes")
     public List<Map<String, Object>> processes(HttpServletRequest request) {
         return externalJobService.processes(ExternalAppContext.require(request));
+    }
+
+    @GetMapping("/processes/{id}")
+    public Map<String, Object> process(HttpServletRequest request, @PathVariable String id) {
+        request.setAttribute(ExternalApiAuditInterceptor.RESOURCE_ATTRIBUTE, id);
+        return externalJobService.process(ExternalAppContext.require(request), id);
     }
 
     @GetMapping("/folders")
@@ -85,6 +94,93 @@ public class ExternalApiController {
         request.setAttribute(ExternalApiAuditInterceptor.RESOURCE_ATTRIBUTE, id);
         return ResponseEntity.status(HttpStatus.ACCEPTED)
                 .body(externalJobService.cancel(ExternalAppContext.require(request), id));
+    }
+
+    // ----------------------------------------------------------------- pemicu (OR.Jobs)
+
+    @GetMapping("/triggers")
+    public List<Map<String, Object>> triggers(HttpServletRequest request) {
+        return externalResourceService.triggers(ExternalAppContext.require(request));
+    }
+
+    @PostMapping("/triggers/{id}/enable")
+    public Map<String, Object> enableTrigger(HttpServletRequest request, @PathVariable String id) {
+        request.setAttribute(ExternalApiAuditInterceptor.RESOURCE_ATTRIBUTE, id);
+        return externalResourceService.setTriggerEnabled(ExternalAppContext.require(request), id, true);
+    }
+
+    @PostMapping("/triggers/{id}/disable")
+    public Map<String, Object> disableTrigger(HttpServletRequest request, @PathVariable String id) {
+        request.setAttribute(ExternalApiAuditInterceptor.RESOURCE_ATTRIBUTE, id);
+        return externalResourceService.setTriggerEnabled(ExternalAppContext.require(request), id, false);
+    }
+
+    // ----------------------------------------------------------------- antrean (OR.Queues)
+
+    @GetMapping("/queues")
+    public List<Map<String, Object>> queues(HttpServletRequest request) {
+        return externalResourceService.queues(ExternalAppContext.require(request));
+    }
+
+    @GetMapping("/queues/{name}/items")
+    public List<Map<String, Object>> queueItems(HttpServletRequest request, @PathVariable String name,
+                                                @RequestParam(required = false) String status,
+                                                @RequestParam(required = false) String limit) {
+        request.setAttribute(ExternalApiAuditInterceptor.RESOURCE_ATTRIBUTE, name);
+        return externalResourceService.queueItems(ExternalAppContext.require(request), name, status, limit);
+    }
+
+    @PostMapping("/queues/{name}/items")
+    public ResponseEntity<Object> addQueueItem(HttpServletRequest request, @PathVariable String name) throws IOException {
+        request.setAttribute(ExternalApiAuditInterceptor.RESOURCE_ATTRIBUTE, name);
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(externalResourceService.addQueueItem(ExternalAppContext.require(request), name, readBody(request)));
+    }
+
+    // ----------------------------------------------------------------- aset (OR.Assets)
+
+    @GetMapping("/assets")
+    public List<Map<String, Object>> assets(HttpServletRequest request) {
+        return externalResourceService.assets(ExternalAppContext.require(request));
+    }
+
+    @GetMapping("/assets/{name}")
+    public Map<String, Object> asset(HttpServletRequest request, @PathVariable String name) {
+        request.setAttribute(ExternalApiAuditInterceptor.RESOURCE_ATTRIBUTE, name);
+        return externalResourceService.asset(ExternalAppContext.require(request), name);
+    }
+
+    @PutMapping("/assets/{name}")
+    public Map<String, Object> setAsset(HttpServletRequest request, @PathVariable String name) throws IOException {
+        request.setAttribute(ExternalApiAuditInterceptor.RESOURCE_ATTRIBUTE, name);
+        return externalResourceService.setAssetValue(ExternalAppContext.require(request), name, readBody(request));
+    }
+
+    // ----------------------------------------------------------------- mesin, robot, catatan, audit, kalender
+
+    @GetMapping("/machines")
+    public List<Map<String, Object>> machines(HttpServletRequest request) {
+        return externalResourceService.machines(ExternalAppContext.require(request));
+    }
+
+    @GetMapping("/robots")
+    public List<Map<String, Object>> robots(HttpServletRequest request) {
+        return externalResourceService.robots(ExternalAppContext.require(request));
+    }
+
+    @GetMapping("/logs")
+    public List<Map<String, Object>> logs(HttpServletRequest request, @RequestParam Map<String, String> query) {
+        return externalResourceService.logs(ExternalAppContext.require(request), query);
+    }
+
+    @GetMapping("/audit")
+    public List<Map<String, Object>> audit(HttpServletRequest request, @RequestParam Map<String, String> query) {
+        return externalResourceService.audit(ExternalAppContext.require(request), query);
+    }
+
+    @GetMapping("/calendars")
+    public List<Map<String, Object>> calendars(HttpServletRequest request) {
+        return externalResourceService.calendars(ExternalAppContext.require(request));
     }
 
     /** JSON objek, paling besar {@link #MAX_BODY_BYTES} — dibaca sendiri supaya batasnya berlaku sebelum diurai. */

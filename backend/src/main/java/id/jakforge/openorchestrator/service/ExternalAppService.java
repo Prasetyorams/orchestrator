@@ -59,6 +59,12 @@ public class ExternalAppService {
     public Map<String, Object> settings() {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("scopes", ExternalScopes.ALL);
+        // Untuk formulir: sumber dan jenis akses tiap scope (V28, bentuk UiPath).
+        result.put("scopeCatalog", ExternalScopes.ALL.stream().map(scope -> {
+            String[] parts = scope.split("\\.");
+            return Map.of("scope", scope, "resource", parts[1],
+                    "access", parts.length == 2 ? (ExternalScopes.RESOURCES.get(parts[1]) ? "ReadWrite" : "Read") : parts[2]);
+        }).toList());
         result.put("authenticationMethods", List.of(AUTH_METHOD));
         result.put("tokenTtlMinSeconds", minTokenTtl);
         result.put("tokenTtlMaxSeconds", maxTokenTtl);

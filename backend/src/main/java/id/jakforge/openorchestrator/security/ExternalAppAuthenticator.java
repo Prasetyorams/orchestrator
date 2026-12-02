@@ -58,8 +58,8 @@ public class ExternalAppAuthenticator {
             throw unauthorized(response, "invalid_token");
         }
 
-        Set<String> scopes = new LinkedHashSet<>(token.scopes());
-        scopes.retainAll(state.scopes());
+        // Scope token yang masih dicakup scope aplikasi SAAT INI: yang dicabut langsung tidak berlaku.
+        Set<String> scopes = new LinkedHashSet<>(ExternalScopes.coveredBy(state.scopes(), token.scopes()));
         ExternalAppContext context = new ExternalAppContext(token.appId(), state.tenantId(), state.name(),
                 token.clientId(), scopes);
         request.setAttribute(ExternalAppContext.ATTRIBUTE, context);

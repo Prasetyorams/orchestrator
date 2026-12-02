@@ -24,7 +24,7 @@ function Minta-Token {
         grant_type    = 'client_credentials'
         client_id     = $env:OO_CLIENT_ID
         client_secret = $env:OO_CLIENT_SECRET
-        scope         = 'jobs:create jobs:read processes:read'
+        scope         = 'OR.Jobs OR.Execution.Read'
     }
     $jawab = Invoke-RestMethod -Method Post -Uri "$base/api/oauth/token" `
         -ContentType 'application/x-www-form-urlencoded' -Body $badan

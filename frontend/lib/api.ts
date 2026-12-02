@@ -600,6 +600,8 @@ export type ExternalAppDetails = ExternalApp & {
 
 export type ExternalAppSettings = {
   scopes: string[];
+  /** Bentuk UiPath (V28): OR.<Sumber>[.Read|.Write]; access ReadWrite, Read, atau Write. */
+  scopeCatalog: { scope: string; resource: string; access: "ReadWrite" | "Read" | "Write" }[];
   authenticationMethods: string[];
   tokenTtlMinSeconds: number;
   tokenTtlMaxSeconds: number;

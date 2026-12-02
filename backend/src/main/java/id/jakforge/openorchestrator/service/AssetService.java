@@ -221,7 +221,7 @@ public class AssetService {
      * dilihat orang yang baru saja mengetiknya; kegagalan di sana dilihat
      * sebagai automasi yang berhenti di tengah malam.
      */
-    private static void validateValue(AssetType type, String value) {
+    static void validateValue(AssetType type, String value) {
         if (value == null || value.isEmpty()) return;
 
         if (type == AssetType.Integer) {

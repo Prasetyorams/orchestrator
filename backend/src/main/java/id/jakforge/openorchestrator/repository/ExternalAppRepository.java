@@ -44,7 +44,7 @@ public class ExternalAppRepository {
      * itu; tanpa keduanya, tidak ada yang boleh. Argumennya (enam kali Id
      * aplikasi) ditambahkan ke {@code args}.
      */
-    private static String processAllowed(List<Object> args, UUID appId) {
+    static String processAllowed(List<Object> args, UUID appId) {
         for (int i = 0; i < 6; i++) args.add(appId);
         return """
                 (EXISTS (SELECT 1 FROM external_app_processes ap WHERE ap.app_id = ?)

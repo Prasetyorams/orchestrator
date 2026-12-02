@@ -1590,6 +1590,7 @@ dan tidak ada untuk mesin lain), `command` untuk Stop/Kill/Pause/Resume, `settin
 | Issue #17 (No. 39) + #16 bag. 3 | antrean aktif lagi, Queue Trigger; ember tetap disembunyikan | V25 | Pemicu antrean / Queue Trigger |
 | Issue #16 bag. 1 (No. 37) | pembaruan otomatis Robot Agent | V26 | Pembaruan otomatis Robot Agent |
 | — (permintaan tim Orchestrator) | Aplikasi Eksternal: sistem lain memicu robot unattended lewat API OAuth | V27 | Aplikasi eksternal memicu job (V27) |
+| — (permintaan tim Orchestrator) | Scope bentuk UiPath `OR.*` dan API eksternal untuk pemicu, antrean, aset, mesin, robot, catatan, audit, kalender | V28 | Scope OR.* dan sumber lain untuk aplikasi eksternal (V28) |
 
 **Semuanya sudah di-deploy** (2 Des 2026, migrasi V22–V26).
 
@@ -1903,6 +1904,53 @@ Diuji di sisi Orchestrator:
 - E2E 69 pemeriksaan, termasuk job aplikasi yang diambil Robot Agent uji lalu dilaporkan Running
   dan Successful;
 - regresi kelima suite E2E V22–V26 (103 pemeriksaan) dengan kueri klaim yang baru.
+
+**Belum** diuji dengan Robot Agent sungguhan.
+
+## Scope OR.* dan sumber lain untuk aplikasi eksternal (Des 2026, V28)
+
+Lanjutan V27, juga **bukan** dari catatan tim robot.
+- **Scope:** sekarang berbentuk UiPath Orchestrator: `OR.X` = baca dan tulis, `OR.X.Read`,
+  `OR.X.Write`. Hanya untuk sumber yang ada di Open Orchestrator.
+- **Endpoint baru di `/api/external/v1`:** pemicu, antrean, aset, mesin, robot, catatan, audit, dan
+  kalender.
+- **Dokumen:** daftar lengkapnya di **`DAFTAR-API-EKSTERNAL.md`**, dan rincian token serta
+  keamanan di `EXTERNAL-API.md`.
+
+**Yang perlu diketahui sisi robot:**
+
+- **Butir antrean dari aplikasi eksternal** (`POST /api/external/v1/queues/{name}/items`,
+  `OR.Queues.Write`) masuk lewat `QueueService.addItem`, jalan yang sama dengan Add Queue Item
+  dari robot:
+  - aturan referensi kembar tetap berlaku;
+  - **Queue Trigger (V25) langsung dinilai**, jadi sistem lain bisa menjalankan robot cukup dengan
+    menambah butir;
+  - Get Transaction Item / Set Transaction Status dari robot tidak berubah.
+- **Nilai aset bisa diubah aplikasi eksternal** (`PUT /api/external/v1/assets/{name}`,
+  `OR.Assets.Write`), tetapi hanya Text, Integer, dan Bool yang sudah ada.
+  - Get Asset di robot membaca nilai terbarunya seperti biasa.
+  - Credential dan Secret tidak bisa dibaca isinya maupun diubah lewat API eksternal: aplikasi
+    hanya melihat `username` Credential.
+- **Pemicu bisa dinyalakan atau dimatikan aplikasi eksternal** (`OR.Jobs.Write`) lewat jalan yang
+  sama dengan tombol di dasbor. Jadwal dihitung ulang saat dinyalakan, dan `GET /api/agent/triggers`
+  ikut berubah.
+- **Catatan (log) yang dikirim robot** bisa dibaca aplikasi eksternal (`OR.Monitoring.Read`), hanya
+  untuk job proses yang diizinkan, dan tetap tersensor seperti biasa:
+  - `fields` (V22) ikut terbaca;
+  - jangan menaruh rahasia di pesan log atau field log.
+- **Mesin dan robot** (`OR.Machines.Read`, `OR.Robots.Read`) tampil apa adanya: keadaan agent,
+  sesi, versi, dan denyut terakhir. Ini satu alasan lagi untuk menjaga laporan denyut tetap akurat.
+- **Kontrak Robot Agent tidak berubah:** tidak ada medan baru di klaim, denyut, atau login.
+
+Scope V27 tetap diterima saat meminta token, dan migrasi V28 memindahkan scope aplikasi yang sudah
+ada ke bentuk `OR.*`.
+
+Diuji di sisi Orchestrator:
+- 438 uji unit;
+- E2E 32 pemeriksaan untuk endpoint V28 (batas folder, scope baca vs tulis, aset rahasia, Queue
+  Trigger lewat butir, nyalakan/matikan pemicu);
+- E2E V27 70 pemeriksaan dengan scope baru;
+- skrip contoh PowerShell sampai job Successful.
 
 **Belum** diuji dengan Robot Agent sungguhan.
 

@@ -39,7 +39,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class ExternalAppSecurityTest {
 
     private static final String JWT_SECRET = "rahasia-uji-yang-panjangnya-lebih-dari-tiga-puluh-dua";
-    private static final Set<String> JOBS = new LinkedHashSet<>(List.of(ExternalScopes.JOBS_CREATE, ExternalScopes.JOBS_READ));
+    private static final Set<String> JOBS = new LinkedHashSet<>(List.of(ExternalScopes.JOBS_WRITE, ExternalScopes.JOBS_READ));
 
     private final ExternalTokenService tokens = new ExternalTokenService(JWT_SECRET);
     private final UUID appId = UUID.randomUUID();
@@ -129,13 +129,22 @@ class ExternalAppSecurityTest {
     }
 
     @Test
-    @DisplayName("scope: dipisah spasi, yang tidak dikenal ditolak, urutan baku")
+    @DisplayName("scope OR.* (V28): dipisah spasi, nama V27 diterjemahkan, tak dikenal ditolak, OR.X mencakup .Read/.Write")
     void scopes() {
-        assertEquals(Set.of("jobs:read", "jobs:create"), ExternalScopes.parse(" jobs:read  jobs:create "));
+        assertEquals(Set.of("OR.Jobs.Read", "OR.Jobs.Write"), ExternalScopes.parse(" OR.Jobs.Read  OR.Jobs.Write "));
+        assertEquals(Set.of("OR.Jobs.Write", "OR.Execution.Read"), ExternalScopes.parse("jobs:create jobs:cancel processes:read"));
         assertTrue(ExternalScopes.parse(null).isEmpty());
-        assertThrows(IllegalArgumentException.class, () -> ExternalScopes.parse("jobs:read admin"));
-        assertEquals("processes:read jobs:read jobs:create",
-                ExternalScopes.format(Set.of("jobs:create", "processes:read", "jobs:read")));
+        assertThrows(IllegalArgumentException.class, () -> ExternalScopes.parse("OR.Jobs.Read OR.Hypervisor"));
+        assertThrows(IllegalArgumentException.class, () -> ExternalScopes.parse("OR.Folders.Write"), "Folders hanya baca");
+        assertEquals("OR.Execution.Read OR.Jobs.Read OR.Jobs.Write",
+                ExternalScopes.format(Set.of("OR.Jobs.Write", "OR.Execution.Read", "OR.Jobs.Read")));
+        assertEquals(23, ExternalScopes.ALL.size());
+
+        assertTrue(ExternalScopes.covers(Set.of("OR.Jobs"), "OR.Jobs.Read"));
+        assertTrue(ExternalScopes.covers(Set.of("OR.Jobs"), "OR.Jobs.Write"));
+        assertFalse(ExternalScopes.covers(Set.of("OR.Jobs.Read"), "OR.Jobs.Write"));
+        assertFalse(ExternalScopes.covers(Set.of("OR.Jobs.Read"), "OR.Jobs"), "yang sempit tidak mencakup yang luas");
+        assertEquals(Set.of("OR.Jobs.Read"), ExternalScopes.coveredBy(Set.of("OR.Jobs"), Set.of("OR.Jobs.Read", "OR.Queues")));
     }
 
     @Test
@@ -191,7 +200,7 @@ class ExternalAppSecurityTest {
         apps.states.put(appId, new ExternalAppRepository.AuthState(tenantId, "Penjadwal", "Active", 2, JOBS));
 
         String token = tokens.issue(appId, tenantId, "c", JOBS, 2, Instant.now(), Duration.ofMinutes(15));
-        ExternalAppContext context = call(authenticator, token, ExternalScopes.JOBS_CREATE, new MockHttpServletResponse());
+        ExternalAppContext context = call(authenticator, token, ExternalScopes.JOBS_WRITE, new MockHttpServletResponse());
         assertEquals(appId, context.appId());
         assertEquals(1, apps.touched);
 
@@ -217,11 +226,15 @@ class ExternalAppSecurityTest {
                 Set.of(ExternalScopes.JOBS_READ)));
         MockHttpServletResponse forbidden = new MockHttpServletResponse();
         ApiException scope = assertThrows(ApiException.class,
-                () -> call(authenticator, token, ExternalScopes.JOBS_CREATE, forbidden));
+                () -> call(authenticator, token, ExternalScopes.JOBS_WRITE, forbidden));
         assertEquals(HttpStatus.FORBIDDEN, scope.status());
         assertTrue(forbidden.getHeader("WWW-Authenticate").contains("insufficient_scope"));
         assertEquals(HttpStatus.FORBIDDEN, assertThrows(ApiException.class,
-                () -> call(authenticator, token, ExternalScopes.JOBS_CANCEL, new MockHttpServletResponse())).status());
+                () -> call(authenticator, token, ExternalScopes.QUEUES_WRITE, new MockHttpServletResponse())).status());
+
+        // OR.Jobs di aplikasi mencakup token yang membawa OR.Jobs.Read dan OR.Jobs.Write.
+        apps.states.put(appId, new ExternalAppRepository.AuthState(tenantId, "Penjadwal", "Active", 2, Set.of("OR.Jobs")));
+        assertEquals(appId, call(authenticator, token, ExternalScopes.JOBS_WRITE, new MockHttpServletResponse()).appId());
 
         String userToken = new JwtService(JWT_SECRET, 60).issueToken(UUID.randomUUID(), tenantId, "admin", "Administrator");
         assertEquals(HttpStatus.UNAUTHORIZED, assertThrows(ApiException.class,

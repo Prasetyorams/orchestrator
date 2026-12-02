@@ -47,7 +47,7 @@ seperti job lain (sumber `ExternalApp`).
 | Tabel / kolom | Isi |
 |---|---|
 | `external_apps` | Nama, keterangan, `client_id` (unik), `client_secret_hash` (BCrypt), `status` (Active/Inactive/Deleted), `token_ttl_seconds`, `token_generation`, waktu buat/ubah/token terakhir/pakai terakhir, `secret_created_at`, `secret_expires_at`, `created_by`, `deleted_at` |
-| `external_app_scopes` | (aplikasi, scope); CHECK hanya 5 scope yang dikenal |
+| `external_app_scopes` | (aplikasi, scope); CHECK hanya scope yang dikenal. Sejak V28 bentuk UiPath `OR.*`; scope V27 dipetakan otomatis |
 | `external_app_folders` | (aplikasi, folder) → `folders`, ON DELETE CASCADE |
 | `external_app_processes` | (aplikasi, proses) → `processes`, ON DELETE CASCADE |
 | `external_app_jobs` | job milik aplikasi (→ `jobs` CASCADE), `idempotency_key` unik per aplikasi, `request_sha256` |
@@ -71,7 +71,7 @@ Badan `application/x-www-form-urlencoded`:
 
 ```json
 { "access_token": "<ACCESS_TOKEN>", "token_type": "Bearer", "expires_in": 900,
-  "scope": "processes:read jobs:read jobs:create" }
+  "scope": "OR.Execution.Read OR.Jobs.Read OR.Jobs.Write" }
 ```
 
 Galat berbentuk OAuth (`{"error": ..., "error_description": ...}`):
@@ -92,12 +92,18 @@ Semua jawaban membawa `X-Correlation-Id`: dari permintaan kalau ada, selain itu 
 
 | Metode dan jalur | Scope | Isi |
 |---|---|---|
-| `GET /api/external/v1/processes` | `processes:read` | Proses yang boleh dipakai: `processId`, `name`, `folderId`, `folderName`, `packageVersion`, `deployable`, `inputArguments` (dari XAML titik masuk) |
-| `GET /api/external/v1/folders` | `folders:read` | Folder yang diizinkan |
-| `POST /api/external/v1/jobs` | `jobs:create` | Membuat job. Badan `{processId, folderId?, inputArguments?}`; header `Idempotency-Key` opsional. **202** + `Location` |
-| `GET /api/external/v1/jobs` | `jobs:read` | Job milik aplikasi ini. Saringan: `folderId`, `processId`, `status`, `from`, `to` (ISO UTC), `page` (mulai 1), `size` (≤ 100) |
-| `GET /api/external/v1/jobs/{jobId}` | `jobs:read` | Satu job milik aplikasi ini |
-| `POST /api/external/v1/jobs/{jobId}/cancel` | `jobs:cancel` | Batalkan; **202** |
+| `GET /api/external/v1/processes` | `OR.Execution.Read` | Proses yang boleh dipakai: `processId`, `name`, `folderId`, `folderName`, `packageVersion`, `deployable`, `inputArguments` (dari XAML titik masuk) |
+| `GET /api/external/v1/folders` | `OR.Folders.Read` | Folder yang diizinkan |
+| `POST /api/external/v1/jobs` | `OR.Jobs.Write` | Membuat job. Badan `{processId, folderId?, inputArguments?}`; header `Idempotency-Key` opsional. **202** + `Location` |
+| `GET /api/external/v1/jobs` | `OR.Jobs.Read` | Job milik aplikasi ini. Saringan: `folderId`, `processId`, `status`, `from`, `to` (ISO UTC), `page` (mulai 1), `size` (≤ 100) |
+| `GET /api/external/v1/jobs/{jobId}` | `OR.Jobs.Read` | Satu job milik aplikasi ini |
+| `POST /api/external/v1/jobs/{jobId}/cancel` | `OR.Jobs.Write` | Batalkan; **202** |
+
+**Sejak V28** scope berbentuk UiPath (`OR.X` = baca dan tulis, `OR.X.Read`, `OR.X.Write`), dan API
+eksternal juga membuka pemicu, antrean, aset, mesin, robot, catatan, audit, dan kalender. Daftar
+lengkap endpoint dan scope-nya ada di **`DAFTAR-API-EKSTERNAL.md`**. Nama scope V27
+(`processes:read`, `jobs:read`, `jobs:create`, `jobs:cancel`, `folders:read`) masih diterima
+saat meminta token.
 
 **Bentuk job.** `status` diturunkan dari keadaan job di Orchestrator apa adanya, dan `state` adalah
 keadaan aslinya:
@@ -178,7 +184,7 @@ curl -X POST "https://<ORCHESTRATOR_HOST>/api/oauth/token" \
   --data-urlencode "grant_type=client_credentials" \
   --data-urlencode "client_id=$OO_CLIENT_ID" \
   --data-urlencode "client_secret=$OO_CLIENT_SECRET" \
-  --data-urlencode "scope=jobs:create jobs:read processes:read"
+  --data-urlencode "scope=OR.Jobs OR.Execution.Read"
 
 curl -X POST "https://<ORCHESTRATOR_HOST>/api/external/v1/jobs" \
   -H "Authorization: Bearer $ACCESS_TOKEN" -H "Content-Type: application/json" \
@@ -192,7 +198,7 @@ curl "https://<ORCHESTRATOR_HOST>/api/external/v1/jobs/<JOB_ID>" -H "Authorizati
 $token = (Invoke-RestMethod -Method Post -Uri "$env:OO_BASE_URL/api/oauth/token" `
   -ContentType 'application/x-www-form-urlencoded' -Body @{
     grant_type = 'client_credentials'; client_id = $env:OO_CLIENT_ID
-    client_secret = $env:OO_CLIENT_SECRET; scope = 'jobs:create jobs:read processes:read' }).access_token
+    client_secret = $env:OO_CLIENT_SECRET; scope = 'OR.Jobs OR.Execution.Read' }).access_token
 $job = Invoke-RestMethod -Method Post -Uri "$env:OO_BASE_URL/api/external/v1/jobs" `
   -Headers @{ Authorization = "Bearer $token"; 'Idempotency-Key' = 'jadwal-2026-12-01' } `
   -ContentType 'application/json' -Body (@{ processId = $env:OO_PROCESS_ID

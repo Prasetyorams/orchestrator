@@ -106,7 +106,8 @@ public class OAuthTokenService {
             return Result.error(HttpStatus.BAD_REQUEST, "invalid_scope", "Scope tidak dikenal.");
         }
 
-        if (granted.isEmpty() || !app.scopes().containsAll(granted)) {
+        // OR.X boleh meminta OR.X.Read atau OR.X.Write saja (lebih sempit), tidak sebaliknya.
+        if (granted.isEmpty() || ExternalScopes.coveredBy(app.scopes(), granted).size() != granted.size()) {
             audit(app, "Token ditolak", 400, correlationId, "invalid_scope");
             return Result.error(HttpStatus.BAD_REQUEST, "invalid_scope",
                     "Scope yang diminta tidak diberikan kepada aplikasi ini.");
