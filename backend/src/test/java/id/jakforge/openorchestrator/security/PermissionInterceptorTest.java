@@ -119,6 +119,13 @@ class PermissionInterceptorTest {
     @DisplayName("setiap izin di tabel dikenal katalog — salah ketik berarti endpoint tertutup untuk semua kecuali Administrator")
     void everyPermissionIsKnown() {
         for (PermissionRule rule : PermissionInterceptor.RULES) {
+            // Aplikasi eksternal (V27): yang disebut scope OAuth, bukan izin peran.
+            if (rule.access() == Access.EXTERNAL) {
+                assertEquals(1, rule.anyOfPermissions().size(), "Aturan aplikasi eksternal butuh tepat satu scope: " + rule);
+                assertTrue(ExternalScopes.ALL.contains(rule.anyOfPermissions().getFirst()), "Scope tidak dikenal: " + rule);
+                continue;
+            }
+
             if (rule.access() != Access.PERMISSION) {
                 assertTrue(rule.anyOfPermissions().isEmpty(), "Aturan terbuka tidak butuh izin: " + rule);
                 continue;
@@ -146,7 +153,7 @@ class PermissionInterceptorTest {
         // Masuk Windows AD (V19) dan daftar cara masuk untuk layar masuk juga terbuka.
         assertEquals(List.of("GET /api/health", "POST /api/auth/login", "POST /api/auth/login/ad", "GET /api/auth/methods",
                 "POST /api/auth/assistant/token", "POST /api/auth/assistant/refresh", "POST /api/auth/assistant/logout",
-                "POST /api/agent/login"), publicEndpoints);
+                "POST /api/agent/login", "POST /api/oauth/token"), publicEndpoints);
     }
 
     /** Yang dipanggil JakRunner dan activity Studio selama automasi berjalan. */

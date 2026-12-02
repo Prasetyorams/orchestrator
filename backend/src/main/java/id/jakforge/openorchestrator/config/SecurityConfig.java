@@ -32,7 +32,10 @@ public class SecurityConfig {
     private static final String[] PUBLIC_PATHS =
             { "/", "/assistant/connect", "/actuator/health", "/api/health", "/api/auth/login", "/api/auth/login/ad",
               "/api/auth/methods", "/api/agent/login",
-              "/api/auth/assistant/token", "/api/auth/assistant/refresh", "/api/auth/assistant/logout" };
+              "/api/auth/assistant/token", "/api/auth/assistant/refresh", "/api/auth/assistant/logout",
+              // Aplikasi eksternal (V27): endpoint token OAuth, dan API-nya yang autentikasinya
+              // (token aplikasi, bukan token pengguna) diperiksa PermissionInterceptor.
+              "/api/oauth/token", "/api/external/**" };
 
     private static final List<String> ALLOWED_METHODS = List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS");
     private static final List<String> ALLOWED_HEADERS = List.of(HttpHeaders.AUTHORIZATION, HttpHeaders.CONTENT_TYPE);

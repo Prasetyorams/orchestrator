@@ -30,7 +30,8 @@ class ApiExceptionHandlerTest {
     @Test
     @DisplayName("ApiException membawa status dan pesannya sendiri")
     void apiExceptionKeepsStatusAndMessage() {
-        ResponseEntity<ApiError> response = handler.handleApiException(ApiException.conflict("Sudah ada."));
+        ResponseEntity<ApiError> response = handler.handleApiException(ApiException.conflict("Sudah ada."),
+                new org.springframework.mock.web.MockHttpServletRequest());
 
         assertEquals(HttpStatus.CONFLICT, response.getStatusCode());
         assertEquals("Sudah ada.", response.getBody().error());

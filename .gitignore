@@ -12,6 +12,10 @@ signing.key
 # Sertifikat CA Windows AD milik satu instalasi (AD_TRUST_STORE, V19).
 /ad/
 
+# Pemasang Robot Agent yang diunggah (V26): berkas besar milik satu instalasi,
+# di folder data (OPENORCHESTRATOR_DATA) — bisa jadi folder repo ini sendiri.
+/agent-updates/
+
 # Setelan docker compose milik SATU mesin: jalur data dan rahasianya
 # (JWT_SECRET, DB_PASSWORD). Yang masuk git adalah templatnya,
 # .env.example.

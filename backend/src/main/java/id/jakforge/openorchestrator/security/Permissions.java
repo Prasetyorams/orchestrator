@@ -30,6 +30,7 @@ public final class Permissions {
     public static final String SETTINGS = "settings";
     /** Kalender hari non-kerja (V16): tanggal saat pemicu tidak berjalan. */
     public static final String CALENDARS = "calendars";
+    public static final String EXTERNAL_APPS = "externalApps";
 
     // --- tindakan ---
     public static final String READ = "read";

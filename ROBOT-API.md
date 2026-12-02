@@ -1589,6 +1589,7 @@ dan tidak ada untuk mesin lain), `command` untuk Stop/Kill/Pause/Resume, `settin
 | Issue #16 komentar | `OPENORCHESTRATOR_AGENT_MIN_VERSION` aman untuk 1.0.0 | — | Versi Robot Agent 1.0.0 |
 | Issue #17 (No. 39) + #16 bag. 3 | antrean aktif lagi, Queue Trigger; ember tetap disembunyikan | V25 | Pemicu antrean / Queue Trigger |
 | Issue #16 bag. 1 (No. 37) | pembaruan otomatis Robot Agent | V26 | Pembaruan otomatis Robot Agent |
+| — (permintaan tim Orchestrator) | Aplikasi Eksternal: sistem lain memicu robot unattended lewat API OAuth | V27 | Aplikasi eksternal memicu job (V27) |
 
 **Semuanya sudah di-deploy** (2 Des 2026, migrasi V22–V26).
 
@@ -1863,6 +1864,47 @@ Diuji di sisi Orchestrator: E2E 25 pemeriksaan melawan backend dan PostgreSQL uj
 - pemasang sungguhan ratusan MB lewat dasbor, dan lewat gerbang `oo https`.
 
 Kami siap uji gabungan di staging bersama #17 dan Time Trigger.
+
+## Aplikasi eksternal memicu job (Des 2026, V27)
+
+Fitur baru Orchestrator, padanan **External Applications** UiPath, **bukan** dari catatan tim robot.
+Sistem lain (penjadwal, ERP) masuk dengan OAuth 2.0 Client Credentials (`POST /api/oauth/token`)
+dan membuat job lewat `/api/external/v1/jobs`. Rincian lengkap API, keamanan, dan contohnya ada di
+**`EXTERNAL-API.md`**.
+
+**Yang perlu diketahui sisi robot:**
+
+- **Job-nya job biasa.** Dibuat lewat `JobService.create`, sama dengan Start Job:
+  - klaim Robot Agent v2, petunjuk WebSocket `jobAvailable`, denyut, laporan keadaan, log, dan
+    Stop tidak berubah;
+  - `source` job-nya `ExternalApp`, dan `inputArguments` dari aplikasi menjadi `inputJson` job
+    seperti biasa;
+  - log job mendapat baris "Dijalankan aplikasi eksternal '<nama>'."
+- **Hanya robot unattended** (kolom baru `jobs.unattended_only`):
+  - **Klaim v1** (`GET /api/jobs/next`, robot attended / Open Assistant) **tidak** pernah
+    mendapat job aplikasi eksternal.
+  - **Klaim v2** (`POST /api/agent/jobs/claim`) memberikannya hanya ke robot bertipe
+    **`Unattended`**. Robot lain di mesin yang sama tetap mendapat job biasa.
+  - Petunjuk `jobAvailable` WebSocket memakai aturan yang sama.
+  - Job lain tidak terpengaruh: `unattended_only` bawaannya `false`.
+- **Pembatalan** dari aplikasi memakai jalan tombol Hentikan: PENDING menjadi STOPPED; yang berjalan
+  menjadi STOPPING lalu StopJob (dan petunjuk `command`) seperti biasa.
+- **Status yang dilihat aplikasi** dibaca dari keadaan job yang dilaporkan agent: `Running` baru
+  muncul sesudah agent melaporkan RUNNING. Laporan keadaan yang akurat dan cepat langsung terlihat
+  oleh sistem pemanggil.
+- **Argumen:** Orchestrator memeriksa `inputArguments` terhadap `x:Members` XAML titik masuk
+  paket (nama, arah In/InOut, dan tipe sederhana) sebelum membuat job. Konversi tipe tetap di
+  executor.
+- **Kontrak agent tidak berubah:** tidak ada medan baru di klaim, denyut, atau login, dan tidak
+  ada perubahan wajib di Robot Agent.
+
+Diuji di sisi Orchestrator:
+- 438 uji unit;
+- E2E 69 pemeriksaan, termasuk job aplikasi yang diambil Robot Agent uji lalu dilaporkan Running
+  dan Successful;
+- regresi kelima suite E2E V22–V26 (103 pemeriksaan) dengan kueri klaim yang baru.
+
+**Belum** diuji dengan Robot Agent sungguhan.
 
 ---
 

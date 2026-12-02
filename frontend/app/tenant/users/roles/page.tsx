@@ -41,6 +41,7 @@ const LABEL_SUMBER: Record<string, string> = {
   audit: "Audit",
   settings: "Setelan",
   calendars: "Hari Non-Kerja",
+  externalApps: "Aplikasi Eksternal",
 };
 
 const AKSI = [
@@ -74,7 +75,7 @@ const KELOMPOK: { judul: string; sumber: string[] }[] = [
   },
   {
     judul: "Pengelolaan penyewa",
-    sumber: ["folders", "machines", "environments", "users", "roles", "alerts", "audit", "settings", "calendars"],
+    sumber: ["folders", "machines", "environments", "users", "roles", "alerts", "audit", "settings", "calendars", "externalApps"],
   },
 ];
 

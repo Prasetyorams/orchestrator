@@ -1,6 +1,7 @@
 package id.jakforge.openorchestrator.config;
 
 import id.jakforge.openorchestrator.audit.AuditInterceptor;
+import id.jakforge.openorchestrator.audit.ExternalApiAuditInterceptor;
 import id.jakforge.openorchestrator.security.PermissionInterceptor;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Configuration;
@@ -21,9 +22,12 @@ public class WebMvcConfig implements WebMvcConfigurer {
 
     private final PermissionInterceptor permissionInterceptor;
     private final AuditInterceptor auditInterceptor;
+    private final ExternalApiAuditInterceptor externalApiAuditInterceptor;
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
+        // Sebelum izin: penolakan autentikasi aplikasi eksternal (401/403/429) ikut tercatat (V27).
+        registry.addInterceptor(externalApiAuditInterceptor).addPathPatterns("/api/external/**").order(-1);
         registry.addInterceptor(permissionInterceptor).addPathPatterns(API_PATHS).order(0);
         registry.addInterceptor(auditInterceptor).addPathPatterns(API_PATHS).order(1);
     }

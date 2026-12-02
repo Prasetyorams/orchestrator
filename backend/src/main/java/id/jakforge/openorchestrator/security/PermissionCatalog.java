@@ -11,6 +11,7 @@ import java.util.Set;
 import static id.jakforge.openorchestrator.security.Permissions.ALERTS;
 import static id.jakforge.openorchestrator.security.Permissions.ALL;
 import static id.jakforge.openorchestrator.security.Permissions.ASSETS;
+import static id.jakforge.openorchestrator.security.Permissions.EXTERNAL_APPS;
 import static id.jakforge.openorchestrator.security.Permissions.AUDIT;
 import static id.jakforge.openorchestrator.security.Permissions.BUCKETS;
 import static id.jakforge.openorchestrator.security.Permissions.CREATE;
@@ -89,7 +90,8 @@ public final class PermissionCatalog {
             new Resource(ALERTS, List.of(READ, UPDATE)),
             new Resource(AUDIT, List.of(READ)),
             new Resource(SETTINGS, List.of(READ, UPDATE)),
-            new Resource(CALENDARS, CRUD));
+            new Resource(CALENDARS, CRUD),
+            new Resource(EXTERNAL_APPS, CRUD));
 
     private PermissionCatalog() {
     }

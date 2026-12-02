@@ -60,7 +60,12 @@ public class PermissionInterceptor implements HandlerInterceptor {
         /** Peran yang punya SALAH SATU izin di {@code anyOfPermissions}. */
         PERMISSION,
         /** Hanya Robot Agent, dengan token dari machine key. */
-        AGENT
+        AGENT,
+        /**
+         * Hanya aplikasi eksternal (V27), dengan access token OAuth-nya dan scope
+         * {@code anyOfPermissions[0]}. Token pengguna tidak berlaku di sini.
+         */
+        EXTERNAL
     }
 
     record PermissionRule(HttpMethod method, String pathPattern, Access access, List<String> anyOfPermissions) {
@@ -76,6 +81,10 @@ public class PermissionInterceptor implements HandlerInterceptor {
 
     private static PermissionRule requires(HttpMethod method, String pathPattern, String... anyOfPermissions) {
         return new PermissionRule(method, pathPattern, Access.PERMISSION, List.of(anyOfPermissions));
+    }
+
+    private static PermissionRule external(HttpMethod method, String pathPattern, String scope) {
+        return new PermissionRule(method, pathPattern, Access.EXTERNAL, List.of(scope));
     }
 
     private static PermissionRule agent(HttpMethod method, String pathPattern) {
@@ -261,6 +270,25 @@ public class PermissionInterceptor implements HandlerInterceptor {
             agent(GET, "/api/agent/libraries/{name}/{version}/content"),
             agent(GET, "/api/agent/activities/{name}/{version}/content"),
             agent(GET, "/api/agent/updates/{version}/content"),
+
+            // --- aplikasi eksternal (V27): token OAuth dan API pemicu job ---
+            open(POST, "/api/oauth/token"),
+            external(GET, "/api/external/v1/processes", ExternalScopes.PROCESSES_READ),
+            external(GET, "/api/external/v1/folders", ExternalScopes.FOLDERS_READ),
+            external(POST, "/api/external/v1/jobs", ExternalScopes.JOBS_CREATE),
+            external(GET, "/api/external/v1/jobs", ExternalScopes.JOBS_READ),
+            external(GET, "/api/external/v1/jobs/{id}", ExternalScopes.JOBS_READ),
+            external(POST, "/api/external/v1/jobs/{id}/cancel", ExternalScopes.JOBS_CANCEL),
+            requires(GET, "/api/external-apps", "externalApps.read"),
+            requires(GET, "/api/external-apps/settings", "externalApps.read"),
+            requires(GET, "/api/external-apps/catalog", "externalApps.create", "externalApps.update"),
+            requires(GET, "/api/external-apps/{id}", "externalApps.read"),
+            requires(POST, "/api/external-apps", "externalApps.create"),
+            requires(PUT, "/api/external-apps/{id}", "externalApps.update"),
+            requires(POST, "/api/external-apps/{id}/activate", "externalApps.update"),
+            requires(POST, "/api/external-apps/{id}/deactivate", "externalApps.update"),
+            requires(POST, "/api/external-apps/{id}/secret", "externalApps.update"),
+            requires(DELETE, "/api/external-apps/{id}", "externalApps.delete"),
             agent(POST, "/api/agent/update-status"),
 
             // --- catatan dan peringatan ---
@@ -299,6 +327,7 @@ public class PermissionInterceptor implements HandlerInterceptor {
     private final AgentAccessService agentAccessService;
     private final AssistantSignInService assistantSignInService;
     private final DashboardSessionService dashboardSessionService;
+    private final ExternalAppAuthenticator externalAppAuthenticator;
 
     @Override
     public boolean preHandle(@NonNull HttpServletRequest request, @NonNull HttpServletResponse response,
@@ -315,6 +344,13 @@ public class PermissionInterceptor implements HandlerInterceptor {
         if (rule == null) {
             log.error("Endpoint {} {} tidak punya aturan izin; ditolak.", request.getMethod(), pathPattern);
             throw ApiException.forbidden("Endpoint ini belum punya aturan izin.");
+        }
+
+        // Aplikasi eksternal (V27): jalurnya sendiri, tokennya sendiri — tidak pernah
+        // lewat principal pengguna di bawah.
+        if (rule.access() == Access.EXTERNAL) {
+            externalAppAuthenticator.authenticate(request, response, rule.anyOfPermissions().getFirst());
+            return true;
         }
 
         if (rule.access() == Access.PUBLIC) return true;

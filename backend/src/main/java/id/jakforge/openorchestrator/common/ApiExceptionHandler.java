@@ -1,6 +1,7 @@
 package id.jakforge.openorchestrator.common;
 
 import id.jakforge.openorchestrator.dto.response.ApiError;
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.HttpStatus;
@@ -44,8 +45,12 @@ public class ApiExceptionHandler {
     static final String UNEXPECTED_ERROR_MESSAGE = "Terjadi kesalahan di server.";
     static final String UPLOAD_TOO_LARGE = "UPLOAD_TOO_LARGE";
 
+    /** Kode galat terakhir permintaan ini — dibaca jejak audit API eksternal (V27). */
+    public static final String ERROR_CODE_ATTRIBUTE = ApiExceptionHandler.class.getName() + ".errorCode";
+
     @ExceptionHandler(ApiException.class)
-    public ResponseEntity<ApiError> handleApiException(ApiException ex) {
+    public ResponseEntity<ApiError> handleApiException(ApiException ex, HttpServletRequest request) {
+        if (ex.errorCode() != null) request.setAttribute(ERROR_CODE_ATTRIBUTE, ex.errorCode());
         return ResponseEntity.status(ex.status())
                 .body(new ApiError(ex.getMessage(), ex.errorCode(), ex.state(), ex.minAgentVersion()));
     }
@@ -56,8 +61,9 @@ public class ApiExceptionHandler {
      * kalimat bawaan berbahasa Inggris.
      */
     @ExceptionHandler(MaxUploadSizeExceededException.class)
-    public ResponseEntity<ApiError> handleUploadTooLarge(MaxUploadSizeExceededException ex) {
-        return handleApiException(ApiException.tooLarge("Berkas yang diunggah terlalu besar.").withCode(UPLOAD_TOO_LARGE));
+    public ResponseEntity<ApiError> handleUploadTooLarge(MaxUploadSizeExceededException ex, HttpServletRequest request) {
+        return handleApiException(ApiException.tooLarge("Berkas yang diunggah terlalu besar.").withCode(UPLOAD_TOO_LARGE),
+                request);
     }
 
     @ExceptionHandler(IllegalArgumentException.class)

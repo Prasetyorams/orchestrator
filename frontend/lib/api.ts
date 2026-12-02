@@ -559,6 +559,66 @@ export type UploadLibraryResult = {
   kind?: "Library" | "Activity";
 };
 
+/** Aplikasi eksternal (V27): OAuth 2.0 Client Credentials untuk memicu robot lewat API. */
+export type ExternalApp = {
+  id: string;
+  name: string;
+  description: string | null;
+  clientId: string;
+  authenticationMethod: string;
+  status: "Active" | "Inactive";
+  tokenTtlSeconds: number;
+  scopes: string[];
+  folderCount: number;
+  processCount: number;
+  createdBy: string | null;
+  createdAt: string;
+  updatedAt: string;
+  lastTokenAt: string | null;
+  lastUsedAt: string | null;
+  secretCreatedAt: string;
+  secretExpiresAt: string | null;
+};
+
+export type ExternalAppEvent = {
+  action: string;
+  detail: string | null;
+  httpStatus: number | null;
+  errorCode: string | null;
+  resourceId: string | null;
+  correlationId: string | null;
+  createdAt: string;
+};
+
+export type ExternalAppDetails = ExternalApp & {
+  folders: { id: string; name: string }[];
+  processes: { id: string; name: string; folderId: string; folderName: string }[];
+  recentEvents: ExternalAppEvent[];
+  /** Hanya di jawaban buat dan ganti secret — sekali. */
+  clientSecret?: string;
+};
+
+export type ExternalAppSettings = {
+  scopes: string[];
+  authenticationMethods: string[];
+  tokenTtlMinSeconds: number;
+  tokenTtlMaxSeconds: number;
+  tokenTtlDefaultSeconds: number;
+  maxSecretLifetimeDays: number;
+};
+
+export type ExternalAppInput = {
+  name: string;
+  description?: string;
+  authenticationMethod?: string;
+  scopes: string[];
+  folderIds: string[];
+  processIds: string[];
+  tokenTtlSeconds: number;
+  status?: "Active" | "Inactive";
+  secretLifetimeDays?: number | null;
+};
+
 /** Pemasang Robot Agent satu versi (V26). */
 export type AgentUpdateVersion = {
   version: string;
@@ -1290,6 +1350,22 @@ export const OpenOrchestratorApi = {
       })
       .then((r) => r.data);
   },
+  externalApps: (search?: string, status?: string) =>
+    get<ExternalApp[]>("/api/external-apps", { search: search?.trim() || undefined, status: status || undefined }),
+  externalApp: (id: string) => get<ExternalAppDetails>(`/api/external-apps/${seg(id)}`),
+  externalAppSettings: () => get<ExternalAppSettings>("/api/external-apps/settings"),
+  externalAppCatalog: () =>
+    get<{
+      folders: { id: string; name: string; parentId: string | null }[];
+      processes: { id: string; name: string; folderId: string; folderName: string }[];
+    }>("/api/external-apps/catalog"),
+  createExternalApp: (body: ExternalAppInput) => post<ExternalAppDetails>("/api/external-apps", body),
+  updateExternalApp: (id: string, body: ExternalAppInput) => put<ExternalAppDetails>(`/api/external-apps/${seg(id)}`, body),
+  setExternalAppActive: (id: string, active: boolean) =>
+    post<ExternalAppDetails>(`/api/external-apps/${seg(id)}/${active ? "activate" : "deactivate"}`),
+  regenerateExternalAppSecret: (id: string, secretLifetimeDays: number | null) =>
+    post<ExternalAppDetails>(`/api/external-apps/${seg(id)}/secret`, { secretLifetimeDays }),
+  deleteExternalApp: (id: string) => del<{ ok: boolean }>(`/api/external-apps/${seg(id)}`),
   agentUpdates: () =>
     get<{ target: { version?: string | null; force?: boolean }; versions: AgentUpdateVersion[]; machines: AgentUpdateMachine[] }>(
       "/api/agent-updates",

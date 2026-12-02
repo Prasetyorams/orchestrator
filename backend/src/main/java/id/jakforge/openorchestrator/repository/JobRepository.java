@@ -162,6 +162,11 @@ public class JobRepository {
                 job.triggerId(), job.queueName());
     }
 
+    /** Job aplikasi eksternal (V27): hanya Robot Agent dengan robot Unattended yang boleh mengambilnya. */
+    public void markUnattendedOnly(UUID jobId) {
+        database.update("UPDATE jobs SET unattended_only = TRUE WHERE id = ?", jobId);
+    }
+
     /**
      * Job sebuah pemicu yang belum berakhir — menunggu maupun dipegang robot.
      * Yang dibandingkan pemicu antrean (V25) dengan batas job aktifnya.
@@ -234,6 +239,8 @@ public class JobRepository {
                        SELECT j.id FROM jobs j
                         WHERE j.tenant_id = ?
                           AND j.state = 'PENDING'
+                          -- Job aplikasi eksternal (V27) hanya untuk Robot Agent unattended.
+                          AND NOT j.unattended_only
                           AND EXISTS (SELECT 1 FROM robot)
                           AND (j.robot_name = ?
                                OR ((j.robot_name IS NULL OR j.robot_name = '')
@@ -302,7 +309,7 @@ public class JobRepository {
                                                            UUID machineId, String machineName, int leaseSeconds,
                                                            long avoidSeconds, List<String> freeRuntimeTypes) {
         List<Object> args = new ArrayList<>(List.of(robotName, robotId, machineName, machineId,
-                freeRuntimeTypes.getFirst(), leaseSeconds, tenantId, robotName, robotId, avoidSeconds, robotId,
+                freeRuntimeTypes.getFirst(), leaseSeconds, tenantId, robotId, robotName, robotId, avoidSeconds, robotId,
                 machineName, machineId));
         args.addAll(freeRuntimeTypes);
 
@@ -322,6 +329,9 @@ public class JobRepository {
                        SELECT j.id FROM jobs j
                         WHERE j.tenant_id = ?
                           AND j.state = 'PENDING'
+                          -- Job aplikasi eksternal (V27): hanya robot bertipe Unattended.
+                          AND (NOT j.unattended_only
+                               OR EXISTS (SELECT 1 FROM robots ur WHERE ur.id = ? AND ur.type = 'Unattended'))
                           AND (j.robot_name = ?
                                OR ((j.robot_name IS NULL OR j.robot_name = '')
                                    AND EXISTS (SELECT 1 FROM folder_robots fr
@@ -791,6 +801,7 @@ public class JobRepository {
                   JOIN robots r ON r.tenant_id = j.tenant_id AND r.machine_id IS NOT NULL
                   JOIN machines m ON m.id = r.machine_id
                  WHERE j.id = ? AND j.state = 'PENDING'
+                   AND (NOT j.unattended_only OR r.type = 'Unattended')
                    AND (j.robot_name = r.name
                         OR ((j.robot_name IS NULL OR j.robot_name = '')
                             AND EXISTS (SELECT 1 FROM folder_robots fr

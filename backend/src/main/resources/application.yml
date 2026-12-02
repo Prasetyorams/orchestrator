@@ -78,6 +78,13 @@ openorchestrator:
     # Selang pemeriksaan pemicu dan pekerjaan terputus.
     interval: 30s
 
+  external-apps:
+    # Batas umur access token aplikasi eksternal (V27), detik. Setiap aplikasi
+    # memilih umurnya di antara min dan max; bawaannya default (15 menit).
+    token-ttl-min-seconds: 300
+    token-ttl-max-seconds: 3600
+    token-ttl-default-seconds: 900
+
   agent-updates:
     # Pemasang Robot Agent per versi (V26). Di Docker dipasang dari folder
     # agent-updates di folder data; di Windows Server diisi oo (data/agent-updates).

@@ -35,11 +35,17 @@ public record OpenOrchestratorPrincipal(UUID userId, UUID tenantId, String usern
                                         Kind kind, UUID machineId, UUID robotId, UUID jobId, UUID folderId,
                                         String keyId, UUID assistantSessionId, UUID dashboardSessionId) {
 
-    public enum Kind { USER, AGENT, EXECUTOR }
+    /**
+     * EXTERNAL_APP (V27): aplikasi eksternal, HANYA dibuat layanan API eksternal
+     * sesudah folder dan prosesnya diperiksa — tidak pernah dari token di
+     * SecurityContext, jadi tidak pernah sampai ke endpoint lain.
+     */
+    public enum Kind { USER, AGENT, EXECUTOR, EXTERNAL_APP }
 
     /** Tertulis di token agent dan executor; tidak pernah menjadi nama peran sungguhan. */
     public static final String AGENT_ROLE = "RobotAgent";
     public static final String EXECUTOR_ROLE = "RobotExecutor";
+    public static final String EXTERNAL_APP_ROLE = "ExternalApplication";
 
     /** Pengguna: bentuk yang dipakai sejak sebelum Robot Agent ada. */
     public OpenOrchestratorPrincipal(UUID userId, UUID tenantId, String username, String role) {
@@ -70,6 +76,16 @@ public record OpenOrchestratorPrincipal(UUID userId, UUID tenantId, String usern
                                                       UUID sessionId) {
         return new OpenOrchestratorPrincipal(userId, tenantId, username, role, Kind.USER,
                 null, null, null, null, null, null, sessionId);
+    }
+
+    /** Aplikasi eksternal yang memicu job lewat /api/external/v1 (V27). */
+    public static OpenOrchestratorPrincipal externalApp(UUID appId, UUID tenantId, String appName) {
+        return new OpenOrchestratorPrincipal(appId, tenantId, appName, EXTERNAL_APP_ROLE, Kind.EXTERNAL_APP,
+                null, null, null, null, null, null, null);
+    }
+
+    public boolean isExternalApp() {
+        return kind == Kind.EXTERNAL_APP;
     }
 
     public boolean isUser() {

@@ -102,6 +102,14 @@ public class FolderAccessService {
             return folder;
         }
 
+        // Aplikasi eksternal (V27): folder dan prosesnya sudah diperiksa terhadap
+        // batasan aplikasinya oleh ExternalJobService sebelum sampai ke sini.
+        // Folder pribadi tetap tertutup.
+        if (principal.isExternalApp()) {
+            if (folder.get(OWNER_ID_COLUMN) != null) throw ApiException.notFound(FOLDER_NOT_FOUND);
+            return folder;
+        }
+
         if (canManageFolders(principal)) return folder;
 
         Object ownerId = folder.get(OWNER_ID_COLUMN);

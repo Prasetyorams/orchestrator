@@ -128,6 +128,9 @@ const badgeTone: Record<string, string> = {
   OFFLINE: "bg-slate-100 text-slate-600 ring-slate-200",
   // Status mesin (V12).
   ONLINE: "bg-emerald-50 text-ok ring-emerald-200",
+  // Status aplikasi eksternal (V27).
+  ACTIVE: "bg-emerald-50 text-ok ring-emerald-200",
+  INACTIVE: "bg-slate-100 text-slate-600 ring-slate-200",
   MAINTENANCE: "bg-amber-50 text-warn ring-amber-200",
   DISABLED: "bg-red-50 text-danger ring-red-200",
   NEW: "bg-blue-50 text-info ring-blue-200",
