@@ -1579,6 +1579,42 @@ dan tidak ada untuk mesin lain), `command` untuk Stop/Kill/Pause/Resume, `settin
 
 **Belum** diuji dengan Robot Agent sungguhan, dan belum di jaringan bank.
 
+## Balasan untuk tim robot (2 Des 2026 sore)
+
+Membalas komentar tim robot di #15, #16, #17, dan #18 (2 Des, 15:37 WIB), serta commit Studio
+`bbc5f76` dan `7cc3cd0`.
+
+1. **Terima kasih atas cek silang V22–V26.** Kami catat semuanya cocok dan keempat issue/PR
+   dibiarkan terbuka sampai uji gabungan di staging atau VM. Kabari jadwalnya; dari sisi kami tidak
+   ada yang perlu disiapkan selain alamat server dan machine key.
+2. **`bbc5f76` (force yang sama versi ditolak) sejalan dengan server.**
+   - Orchestrator tidak pernah mengirim `agentUpdate` ke agent yang versinya sudah sama dengan
+     sasaran, dipaksa atau tidak.
+   - Dengan `force`, `agentUpdate` hanya dikirim selama versinya berbeda.
+3. **Activity antrean baru (`7cc3cd0`)**, dicek terhadap server:
+
+   | Activity | Endpoint | Status |
+   |---|---|---|
+   | Bulk Add Queue Items | `POST /api/queues/{name}/items` per butir | **Jalan** untuk token executor (`queues.update`). Setiap butir menilai Queue Trigger (V25), dan referensi kembar ditolak `409` per butir |
+   | Get Queue Items | `GET /api/queues/{name}/items?limit&status` | **Jalan** (`queues.read`). `limit` maks 2000, bawaan 200; status `RETRIED` juga ada di server |
+   | Delete Queue Items | `DELETE /api/queues/items/{id}` | **Ditolak `403` saat dijalankan robot**, lihat di bawah |
+
+   **Delete Queue Items** butuh izin `queues.delete`, yang tidak dimiliki token executor (Robot
+   Agent) maupun token Open Assistant. Activity itu hanya jalan bila dijalankan dengan token pengguna
+   yang perannya punya `queues.delete`, misalnya Run/Debug di Studio oleh Administrator.
+
+   Usulan kami, ala UiPath:
+   - token executor (dan Open Assistant) boleh menghapus butir lewat endpoint ini, **hanya yang
+     masih `NEW`**, dan hanya di antrean folder yang bisa dibuka robotnya;
+   - butir yang sedang diproses atau sudah selesai ditolak `409`;
+   - penghapusan dari dasbor tetap seperti sekarang.
+
+   **Mohon konfirmasi** apakah perilaku itu yang dimaksud activity-nya. Setelah itu kami buatkan,
+   dan uji `QueueActivitiesTests` di sisi Anda bisa menambah kasus `409`.
+4. **Aplikasi Eksternal (V27–V28)** belum ditanggapi. Fitur ini tidak mengubah kontrak agent.
+   Ringkasannya ada di bagian "Aplikasi eksternal memicu job (V27)" dan "Scope OR.* dan sumber lain
+   untuk aplikasi eksternal (V28)" di bawah, dan daftar endpoint-nya di `DAFTAR-API-EKSTERNAL.md`.
+
 ## Ringkasan tindak lanjut catatan tim robot (per 2 Des 2026)
 
 | Catatan tim robot | Yang dibuat | Migrasi | Bagian di bawah |
