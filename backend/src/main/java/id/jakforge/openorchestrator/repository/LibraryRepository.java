@@ -23,7 +23,7 @@ public class LibraryRepository {
     /** Bentuk baris untuk daftar dan pencocokan — tanpa isi. */
     private static final String COLUMNS = """
             name, version, description, authors, assembly_file, dependencies, published_by, published_at,
-            size_bytes, sha256, source_file_name
+            size_bytes, sha256, source_file_name, kind
             """;
 
     private final Database database;
@@ -58,14 +58,14 @@ public class LibraryRepository {
 
     public void insert(UUID tenantId, String name, String version, String description, String authors,
                        String assemblyFile, String dependenciesJson, String publishedBy, byte[] content,
-                       String sha256, String sourceFileName) {
+                       String sha256, String sourceFileName, String kind) {
         database.update("""
                 INSERT INTO libraries
                     (id, tenant_id, name, version, description, authors, assembly_file, dependencies,
-                     published_by, published_at, size_bytes, content, sha256, source_file_name)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, now(), ?, ?, ?, ?)
+                     published_by, published_at, size_bytes, content, sha256, source_file_name, kind)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, now(), ?, ?, ?, ?, ?)
                 """, UUID.randomUUID(), tenantId, name, version, description, authors, assemblyFile,
-                dependenciesJson, publishedBy, content.length, content, sha256, sourceFileName);
+                dependenciesJson, publishedBy, content.length, content, sha256, sourceFileName, kind);
     }
 
     /** Id sebagaimana tersimpan, dan isi .nupkg-nya. */

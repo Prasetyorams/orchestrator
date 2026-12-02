@@ -23,12 +23,21 @@ public class TriggerRepository {
     private static final String COLUMNS = """
             id, name, process_name, robot_name, type, cron, interval_minutes,
             priority, timezone, runtime_type, enabled, next_run_at, last_run_at, created_at, folder_id,
-            calendar_id, (SELECT c.name FROM calendars c WHERE c.id = triggers.calendar_id) AS calendar_name
+            calendar_id, (SELECT c.name FROM calendars c WHERE c.id = triggers.calendar_id) AS calendar_name,
+            session_policy, queue_name, min_number_of_items, items_activation_threshold,
+            max_number_of_pending_and_running_jobs_allowed, check_interval_seconds
             """;
 
-    /** Jadwal sebuah pemicu: cukup untuk menghitung waktu jalan berikutnya. */
+    /** Jadwal sebuah pemicu: cukup untuk menghitung waktu jalan berikutnya; pemicu antrean tidak punya. */
     public record TriggerSchedule(boolean enabled, String cron, int intervalMinutes, String timezone,
-                                  UUID calendarId) {
+                                  UUID calendarId, String type) {
+    }
+
+    /** Pemicu antrean (V25) yang sedang dinilai, terkunci. */
+    public record QueueTrigger(UUID id, UUID tenantId, UUID folderId, String name, String processName,
+                               String robotName, String priority, String timezone, UUID calendarId,
+                               String sessionPolicy, String queueName, int minNumberOfItems,
+                               int itemsActivationThreshold, int maxJobs) {
     }
 
     /** Pemicu aktif yang memakai sebuah kalender, untuk dihitung ulang saat kalendernya berubah. */
@@ -39,7 +48,7 @@ public class TriggerRepository {
     /** Pemicu yang sudah waktunya jalan, beserta yang dibutuhkan untuk menjadwalkan pekerjaannya. */
     public record DueTrigger(UUID id, UUID tenantId, UUID folderId, String name, String processName,
                              String robotName, int intervalMinutes, String cron, String priority,
-                             String timezone, UUID calendarId, OffsetDateTime nextRunAt) {
+                             String timezone, UUID calendarId, OffsetDateTime nextRunAt, String sessionPolicy) {
     }
 
     private final Database database;
@@ -98,7 +107,9 @@ public class TriggerRepository {
                 SELECT t.id, t.name, t.folder_id, f.name AS folder_name, t.process_name,
                        r.id AS robot_id, NULLIF(t.robot_name, '') AS robot_name,
                        t.type, t.cron, t.interval_minutes, t.timezone, t.priority,
-                       t.enabled, t.next_run_at, t.last_run_at, t.calendar_id, c.name AS calendar_name
+                       t.enabled, t.next_run_at, t.last_run_at, t.calendar_id, c.name AS calendar_name,
+                       t.session_policy, t.queue_name, t.min_number_of_items, t.items_activation_threshold,
+                       t.max_number_of_pending_and_running_jobs_allowed, t.check_interval_seconds
                   FROM triggers t
                   JOIN folders f ON f.id = t.folder_id
                   LEFT JOIN calendars c ON c.id = t.calendar_id
@@ -118,10 +129,10 @@ public class TriggerRepository {
 
     public Optional<TriggerSchedule> findSchedule(UUID tenantId, UUID folderId, String name) {
         return database.query("""
-                SELECT enabled, cron, interval_minutes, timezone, calendar_id
+                SELECT enabled, cron, interval_minutes, timezone, calendar_id, type
                   FROM triggers WHERE tenant_id = ? AND folder_id = ? AND name = ?
                 """, (rs, rowNumber) -> new TriggerSchedule(rs.getBoolean(1), rs.getString(2), rs.getInt(3),
-                        rs.getString(4), rs.getObject(5, UUID.class)),
+                        rs.getString(4), rs.getObject(5, UUID.class), rs.getString(6)),
                 tenantId, folderId, name).stream().findFirst();
     }
 
@@ -152,12 +163,17 @@ public class TriggerRepository {
                 UPDATE triggers
                    SET process_name = ?, robot_name = ?, type = ?, cron = ?,
                        interval_minutes = ?, enabled = ?, next_run_at = ?,
-                       priority = ?, timezone = ?, runtime_type = ?, calendar_id = ?
+                       priority = ?, timezone = ?, runtime_type = ?, calendar_id = ?, session_policy = ?,
+                       queue_name = ?, min_number_of_items = ?, items_activation_threshold = ?,
+                       max_number_of_pending_and_running_jobs_allowed = ?, check_interval_seconds = ?,
+                       last_checked_at = NULL
                  WHERE tenant_id = ? AND folder_id = ? AND name = ?
                 """, trigger.processName(), trigger.robotName(), trigger.type(), trigger.cron(),
                 trigger.intervalMinutes(), trigger.enabled(), nextRunAt,
                 trigger.priority(), trigger.timezone(), trigger.runtimeType(), trigger.calendarId(),
-                tenantId, folderId, trigger.name());
+                trigger.sessionPolicy(), trigger.queueName(), trigger.minNumberOfItems(),
+                trigger.itemsActivationThreshold(), trigger.maxNumberOfPendingAndRunningJobsAllowed(),
+                trigger.checkIntervalSeconds(), tenantId, folderId, trigger.name());
     }
 
     public void insert(UUID tenantId, UUID folderId, TriggerDefinition trigger, OffsetDateTime nextRunAt) {
@@ -165,11 +181,16 @@ public class TriggerRepository {
                 INSERT INTO triggers
                     (id, tenant_id, folder_id, name, process_name, robot_name, type, cron,
                      interval_minutes, enabled, next_run_at, created_at,
-                     priority, timezone, runtime_type, calendar_id)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, now(), ?, ?, ?, ?)
+                     priority, timezone, runtime_type, calendar_id, session_policy,
+                     queue_name, min_number_of_items, items_activation_threshold,
+                     max_number_of_pending_and_running_jobs_allowed, check_interval_seconds)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, now(), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """, UUID.randomUUID(), tenantId, folderId, trigger.name(), trigger.processName(),
                 trigger.robotName(), trigger.type(), trigger.cron(), trigger.intervalMinutes(), trigger.enabled(),
-                nextRunAt, trigger.priority(), trigger.timezone(), trigger.runtimeType(), trigger.calendarId());
+                nextRunAt, trigger.priority(), trigger.timezone(), trigger.runtimeType(), trigger.calendarId(),
+                trigger.sessionPolicy(), trigger.queueName(), trigger.minNumberOfItems(),
+                trigger.itemsActivationThreshold(), trigger.maxNumberOfPendingAndRunningJobsAllowed(),
+                trigger.checkIntervalSeconds());
     }
 
     public void setEnabled(UUID tenantId, UUID folderId, String name, boolean enabled, OffsetDateTime nextRunAt) {
@@ -213,7 +234,7 @@ public class TriggerRepository {
     public Optional<DueTrigger> lockIfDue(UUID triggerId) {
         return database.query("""
                 SELECT id, tenant_id, folder_id, name, process_name, robot_name,
-                       interval_minutes, cron, priority, timezone, calendar_id, next_run_at
+                       interval_minutes, cron, priority, timezone, calendar_id, next_run_at, session_policy
                   FROM triggers
                  WHERE id = ?
                    AND enabled = TRUE
@@ -232,7 +253,8 @@ public class TriggerRepository {
                         rs.getString("priority"),
                         rs.getString("timezone"),
                         rs.getObject("calendar_id", UUID.class),
-                        rs.getObject("next_run_at", OffsetDateTime.class)),
+                        rs.getObject("next_run_at", OffsetDateTime.class),
+                        rs.getString("session_policy")),
                 triggerId).stream().findFirst();
     }
 
@@ -249,7 +271,7 @@ public class TriggerRepository {
         return database.query("""
                 SELECT id, cron, interval_minutes, timezone, next_run_at
                   FROM triggers
-                 WHERE tenant_id = ? AND calendar_id = ? AND enabled
+                 WHERE tenant_id = ? AND calendar_id = ? AND enabled AND type <> 'Queue'
                 """, (rs, rowNumber) -> new CalendarTrigger(rs.getObject(1, UUID.class), rs.getString(2),
                         rs.getInt(3), rs.getString(4), rs.getObject(5, OffsetDateTime.class)),
                 tenantId, calendarId);
@@ -261,6 +283,65 @@ public class TriggerRepository {
 
     public void recordRun(UUID triggerId, OffsetDateTime nextRunAt) {
         database.update("UPDATE triggers SET last_run_at = now(), next_run_at = ? WHERE id = ?", nextRunAt, triggerId);
+    }
+
+    // -----------------------------------------------------------------
+    // Pemicu antrean (V25)
+    // -----------------------------------------------------------------
+
+    /** Pemicu antrean aktif yang selang pemeriksaannya sudah lewat (atau belum pernah diperiksa). */
+    public List<UUID> findQueueTriggersToCheck() {
+        return database.query("""
+                SELECT id FROM triggers
+                 WHERE type = 'Queue' AND enabled
+                   AND (last_checked_at IS NULL
+                        OR last_checked_at + make_interval(secs => COALESCE(check_interval_seconds, 30)) <= now())
+                 ORDER BY last_checked_at NULLS FIRST
+                """, (rs, rowNumber) -> rs.getObject(1, UUID.class));
+    }
+
+    /** Pemicu antrean aktif yang memantau satu antrean. */
+    public List<UUID> findQueueTriggerIds(UUID tenantId, String queueName) {
+        return database.query("""
+                SELECT id FROM triggers WHERE tenant_id = ? AND queue_name = ? AND type = 'Queue' AND enabled
+                """, (rs, rowNumber) -> rs.getObject(1, UUID.class), tenantId, queueName);
+    }
+
+    /**
+     * Kunci satu pemicu antrean yang masih aktif, di dalam transaksi pemanggilnya.
+     *
+     * <p>Tanpa SKIP LOCKED: penilaian yang bersamaan (seratus butir masuk
+     * sekaligus) harus menunggu giliran, supaya yang kedua menghitung job yang
+     * baru dibuat yang pertama — bukan ikut membuat job lagi.
+     */
+    public Optional<QueueTrigger> lockQueueTrigger(UUID triggerId) {
+        return database.query("""
+                SELECT id, tenant_id, folder_id, name, process_name, robot_name, priority, timezone, calendar_id,
+                       session_policy, queue_name, min_number_of_items, items_activation_threshold,
+                       max_number_of_pending_and_running_jobs_allowed
+                  FROM triggers
+                 WHERE id = ? AND type = 'Queue' AND enabled
+                 FOR UPDATE
+                """, (rs, rowNumber) -> new QueueTrigger(
+                        rs.getObject("id", UUID.class),
+                        rs.getObject("tenant_id", UUID.class),
+                        rs.getObject("folder_id", UUID.class),
+                        rs.getString("name"),
+                        rs.getString("process_name"),
+                        rs.getString("robot_name"),
+                        rs.getString("priority"),
+                        rs.getString("timezone"),
+                        rs.getObject("calendar_id", UUID.class),
+                        rs.getString("session_policy"),
+                        rs.getString("queue_name"),
+                        rs.getInt("min_number_of_items"),
+                        rs.getInt("items_activation_threshold"),
+                        rs.getInt("max_number_of_pending_and_running_jobs_allowed")),
+                triggerId).stream().findFirst();
+    }
+
+    public void markChecked(UUID triggerId) {
+        database.update("UPDATE triggers SET last_checked_at = now() WHERE id = ?", triggerId);
     }
 
     public void disable(UUID triggerId) {

@@ -54,7 +54,7 @@ class QueueServiceTest {
             }
         };
         return new QueueService(queues, new AlertRepository(database), TestFolderAccess.permitAll(),
-                TestProperties.defaults());
+                TestProperties.defaults(), event -> { });
     }
 
     private QueueService service(QueueItemSummary item) {

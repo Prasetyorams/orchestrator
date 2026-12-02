@@ -13,9 +13,14 @@ import id.jakforge.openorchestrator.dto.response.WindowsCredentialResponse;
 import id.jakforge.openorchestrator.security.OpenOrchestratorPrincipal;
 import id.jakforge.openorchestrator.service.AgentAuthService;
 import id.jakforge.openorchestrator.service.AgentService;
+import id.jakforge.openorchestrator.service.AgentUpdateService;
 import id.jakforge.openorchestrator.service.LibraryService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.core.io.FileSystemResource;
+import org.springframework.core.io.Resource;
 import org.springframework.http.CacheControl;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -49,6 +54,7 @@ public class AgentController {
     private final AgentAuthService agentAuthService;
     private final AgentService agentService;
     private final LibraryService libraryService;
+    private final AgentUpdateService agentUpdateService;
 
     /** Tukar machine key dengan token satu jam, beserta robot dan setelan mesinnya. */
     @PostMapping("/login")
@@ -97,8 +103,12 @@ public class AgentController {
      * Unduh library (V20) yang diberikan ke job yang sedang dipegang mesin ini
      * — {@code libraries[].url} di jawaban klaim. Robot mencocokkan SHA-256-nya
      * sebelum menaruh DLL-nya di folder extensions.
+     *
+     * <p>Juga paket activity dari feed (V24) yang dibutuhkan job itu: lewat
+     * alamat yang sama, atau {@code /api/agent/activities/...} (kemampuan
+     * {@code agent.activityFeed}).
      */
-    @GetMapping("/libraries/{name}/{version}/content")
+    @GetMapping({"/libraries/{name}/{version}/content", "/activities/{name}/{version}/content"})
     public ResponseEntity<byte[]> libraryContent(@AuthenticationPrincipal OpenOrchestratorPrincipal principal,
                                                  @PathVariable String name, @PathVariable String version) {
         return DownloadResponses.attachment(libraryService.getContentForAgent(principal, name, version));
@@ -108,6 +118,37 @@ public class AgentController {
     @GetMapping("/triggers")
     public Map<String, Object> triggers(@AuthenticationPrincipal OpenOrchestratorPrincipal principal) {
         return agentService.triggers(principal);
+    }
+
+    // -----------------------------------------------------------------
+    // Pembaruan otomatis (V26)
+    // -----------------------------------------------------------------
+
+    /**
+     * Pemasang versi sasaran mesin ini — {@code agentUpdate.url} di jawaban
+     * denyut. Dialirkan dari berkasnya; agent mencocokkan ukuran dan SHA-256.
+     */
+    @GetMapping("/updates/{version}/content")
+    public ResponseEntity<Resource> updateContent(@AuthenticationPrincipal OpenOrchestratorPrincipal principal,
+                                                  @PathVariable String version) {
+        AgentUpdateService.AgentUpdateFile file = agentUpdateService.contentForAgent(principal, version);
+
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_OCTET_STREAM)
+                .contentLength(file.sizeBytes())
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        ContentDisposition.attachment().filename(file.fileName()).build().toString())
+                .header("X-Content-SHA256", file.sha256())
+                .cacheControl(CacheControl.noStore())
+                .body(new FileSystemResource(file.path()));
+    }
+
+    /** Keadaan pembaruan dari agent: DOWNLOADING … SUCCEEDED/FAILED. */
+    @PostMapping("/update-status")
+    public Map<String, Object> updateStatus(@AuthenticationPrincipal OpenOrchestratorPrincipal principal,
+                                            @RequestBody Map<String, Object> body) {
+        agentUpdateService.reportStatus(principal, body);
+        return Map.of("ok", true);
     }
 
     @PostMapping(value = "/jobs/{id}/attachments", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)

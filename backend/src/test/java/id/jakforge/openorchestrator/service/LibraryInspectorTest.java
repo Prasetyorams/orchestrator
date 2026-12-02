@@ -127,15 +127,40 @@ class LibraryInspectorTest {
     }
 
     @Test
-    @DisplayName("paket activity tanpa tag OpenStudio Library: diarahkan ke Kelola Paket")
+    @DisplayName("paket activity (V24): tanpa tag Library, DLL di lib/net4x/ — diterima sebagai Activity")
     void activityPackage() {
-        byte[] file = zip("JakForge.Mail.Activities.nuspec", nuspec("JakForge.Mail.Activities", "1.0.0", "OpenStudio Activities", ""),
-                "lib/net462/JakForge.Mail.Activities.dll", DLL);
+        byte[] file = zip("OpenStudio.Excel.Activities.nuspec",
+                nuspec("OpenStudio.Excel.Activities", "2.0.0", "openstudio activities excel", ""),
+                "lib/net462/OpenStudio.Excel.Activities.dll", DLL,
+                "lib/net462/ClosedXML.Pembantu.dll", DLL);
 
-        ApiException e = rejected(file, "JakForge.Mail.Activities.1.0.0.nupkg");
+        LibraryInspector.Inspection inspected = LibraryInspector.inspect(file, "OpenStudio.Excel.Activities.2.0.0.nupkg");
 
-        assertEquals(LibraryInspector.NOT_LIBRARY, e.errorCode());
-        assertTrue(e.getMessage().contains("Kelola Paket"), e.getMessage());
+        assertEquals(LibraryInspector.KIND_ACTIVITY, inspected.kind());
+        assertEquals("OpenStudio.Excel.Activities", inspected.name());
+        assertEquals("lib/net462/OpenStudio.Excel.Activities.dll", inspected.assemblyFile());
+        assertTrue(inspected.warnings().isEmpty(), inspected.warnings().toString());
+
+        LibraryInspector.Inspection other = LibraryInspector.inspect(zip("Mail.nuspec", nuspec("Mail", "1.0.0", "", ""),
+                "lib/net48/Lain.dll", DLL), "Mail.1.0.0.nupkg");
+        assertEquals("lib/net48/Lain.dll", other.assemblyFile());
+        assertEquals(List.of("Tidak ada Mail.dll di lib/net4x/; DLL utamanya dianggap lib/net48/Lain.dll."),
+                other.warnings());
+    }
+
+    @Test
+    @DisplayName("paket activity tanpa DLL di lib/net4x/, atau DLL yang bukan PE: ditolak")
+    void activityPackageRejected() {
+        String spec = nuspec("Mail", "1.0.0", "activities", "");
+
+        assertEquals(LibraryInspector.ASSEMBLY, rejected(zip("Mail.nuspec", spec, "readme.txt", "x"), "m.nupkg").errorCode());
+        assertEquals(LibraryInspector.ASSEMBLY,
+                rejected(zip("Mail.nuspec", spec, "lib/netstandard2.0/Mail.dll", DLL), "m.nupkg").errorCode());
+        assertEquals(LibraryInspector.ASSEMBLY,
+                rejected(zip("Mail.nuspec", spec, "lib/net462/sub/Mail.dll", DLL), "m.nupkg").errorCode());
+        assertEquals(LibraryInspector.ASSEMBLY,
+                rejected(zip("Mail.nuspec", spec, "lib/net462/Mail.dll", DLL, "lib/net462/B.dll", "bukan PE"), "m.nupkg")
+                        .errorCode());
     }
 
     @Test

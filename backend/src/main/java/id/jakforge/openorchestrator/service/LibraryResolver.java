@@ -36,8 +36,22 @@ final class LibraryResolver {
     /** Batas jumlah library per job: rantai dependensi yang tak masuk akal dihentikan, bukan diikuti selamanya. */
     static final int MAX_LIBRARIES = 100;
 
-    /** Satu versi library di feed. */
-    record Available(String name, String version, String sha256, long sizeBytes, Map<String, String> dependencies) {
+    /**
+     * Satu versi di feed.
+     *
+     * @param kind Library, atau Activity (V24): paket activity yang diunduh robot sendiri. Versi
+     *             activity yang tidak ada di feed bukan masalah — mesin robot mungkin sudah punya.
+     */
+    record Available(String name, String version, String sha256, long sizeBytes, Map<String, String> dependencies,
+                     String kind) {
+
+        Available(String name, String version, String sha256, long sizeBytes, Map<String, String> dependencies) {
+            this(name, version, sha256, sizeBytes, dependencies, LibraryInspector.KIND_LIBRARY);
+        }
+
+        boolean activity() {
+            return LibraryInspector.KIND_ACTIVITY.equals(kind);
+        }
     }
 
     /**
@@ -142,9 +156,11 @@ final class LibraryResolver {
 
             String shownName = available.getFirst().name();
             String by = need.requiredBy() == null ? "" : " (dibutuhkan " + need.requiredBy() + ")";
+            boolean activity = available.stream().allMatch(Available::activity) && !declaredKeys.contains(key);
 
             String required = requiredVersion(need.spec());
             if (required == null) {
+                if (activity) continue;
                 problems.add("Versi library " + shownName + " tidak bisa ditentukan dari '" + need.spec() + "'" + by
                         + ". Pakai versi persis, mis. 1.0.0.");
                 continue;
@@ -153,6 +169,7 @@ final class LibraryResolver {
             Available match = available.stream()
                     .filter(a -> PackageNaming.compare(a.version(), required) == 0).findFirst().orElse(null);
             if (match == null) {
+                if (activity) continue;
                 problems.add("Library " + shownName + " versi " + required + " tidak ada di feed library" + by
                         + ". Versi yang ada: " + String.join(", ", available.stream().map(Available::version).toList())
                         + ".");

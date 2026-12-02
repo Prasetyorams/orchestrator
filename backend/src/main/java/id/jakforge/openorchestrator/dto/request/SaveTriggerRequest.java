@@ -21,6 +21,9 @@ import java.util.UUID;
  * @param folderId   folder yang sedang dibuka; kosong berarti proses bernama itu
  *                   di mana pun ia berada
  * @param calendarId kalender hari non-kerja (V16); kosong berarti tanpa kalender
+ * @param sessionPolicy kebijakan sesi sesudah job (V23): Inherited (kosong), Logoff, atau KeepLoggedIn
+ * @param queueName  {@code type = "Queue"} (V25): antrean yang dipantau, di folder yang sama dengan prosesnya.
+ *                   Cron dan selang diabaikan; angka-angkanya bawaan 1, 1, 1, dan 30 detik.
  */
 public record SaveTriggerRequest(
         @NotNull(message = "Nama pemicu wajib diisi.")
@@ -38,7 +41,13 @@ public record SaveTriggerRequest(
         String runtimeType,
         Boolean enabled,
         String folderId,
-        String calendarId) {
+        String calendarId,
+        String sessionPolicy,
+        String queueName,
+        Integer minNumberOfItems,
+        Integer itemsActivationThreshold,
+        Integer maxNumberOfPendingAndRunningJobsAllowed,
+        Integer checkIntervalSeconds) {
 
     static final String CRON_TYPE = "Cron";
     static final String INTERVAL_TYPE = "Time";
@@ -46,6 +55,7 @@ public record SaveTriggerRequest(
     static final String DEFAULT_PRIORITY = "Normal";
     public static final String DEFAULT_TIMEZONE = "UTC";
     static final String DEFAULT_RUNTIME_TYPE = "Unattended";
+    public static final int DEFAULT_CHECK_INTERVAL_SECONDS = 30;
 
     public SaveTriggerRequest {
         name = Strings.trimToNull(name);
@@ -53,6 +63,25 @@ public record SaveTriggerRequest(
         robotName = Strings.emptyToNull(robotName);
         cron = Strings.trimToNull(cron);
         type = Strings.defaultIfEmpty(type, cron != null ? CRON_TYPE : INTERVAL_TYPE);
+        queueName = Strings.trimToNull(queueName);
+
+        // Pemicu antrean tidak punya jadwal: cron yang ikut terkirim tidak boleh
+        // membuatnya dinilai sebagai pemicu cron.
+        if (TriggerDefinition.QUEUE_TYPE.equalsIgnoreCase(type.trim())) {
+            type = TriggerDefinition.QUEUE_TYPE;
+            cron = null;
+            minNumberOfItems = minNumberOfItems == null ? 1 : minNumberOfItems;
+            itemsActivationThreshold = itemsActivationThreshold == null ? 1 : itemsActivationThreshold;
+            maxNumberOfPendingAndRunningJobsAllowed = maxNumberOfPendingAndRunningJobsAllowed == null
+                    ? 1 : maxNumberOfPendingAndRunningJobsAllowed;
+            checkIntervalSeconds = checkIntervalSeconds == null ? DEFAULT_CHECK_INTERVAL_SECONDS : checkIntervalSeconds;
+        } else {
+            queueName = null;
+            minNumberOfItems = null;
+            itemsActivationThreshold = null;
+            maxNumberOfPendingAndRunningJobsAllowed = null;
+            checkIntervalSeconds = null;
+        }
         intervalMinutes = intervalMinutes == null ? DEFAULT_INTERVAL_MINUTES : intervalMinutes;
         priority = Strings.defaultIfEmpty(priority, DEFAULT_PRIORITY);
         timezone = Strings.defaultIfEmpty(timezone, DEFAULT_TIMEZONE);
@@ -66,9 +95,17 @@ public record SaveTriggerRequest(
         return cron != null && !cron.isBlank();
     }
 
-    /** Isi pemicu yang disimpan, tanpa folder (folder diputuskan layanan); kalender sudah diperiksa layanan. */
-    public TriggerDefinition toDefinition(UUID resolvedCalendarId) {
+    public boolean isQueue() {
+        return TriggerDefinition.QUEUE_TYPE.equals(type);
+    }
+
+    /**
+     * Isi pemicu yang disimpan, tanpa folder (folder diputuskan layanan);
+     * kalender dan kebijakan sesi sudah diperiksa layanan.
+     */
+    public TriggerDefinition toDefinition(UUID resolvedCalendarId, String storedSessionPolicy) {
         return new TriggerDefinition(name, processName, robotName, type, cron, intervalMinutes, enabled,
-                priority, timezone, runtimeType, resolvedCalendarId);
+                priority, timezone, runtimeType, resolvedCalendarId, storedSessionPolicy, queueName, minNumberOfItems,
+                itemsActivationThreshold, maxNumberOfPendingAndRunningJobsAllowed, checkIntervalSeconds);
     }
 }

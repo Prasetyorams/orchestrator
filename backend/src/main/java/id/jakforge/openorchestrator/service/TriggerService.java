@@ -6,7 +6,9 @@ import id.jakforge.openorchestrator.common.Uuids;
 import id.jakforge.openorchestrator.dto.request.SaveTriggerRequest;
 import id.jakforge.openorchestrator.dto.response.TriggerSaveResponse;
 import id.jakforge.openorchestrator.dto.response.TriggerToggleResponse;
+import id.jakforge.openorchestrator.model.TriggerDefinition;
 import id.jakforge.openorchestrator.repository.CalendarRepository;
+import id.jakforge.openorchestrator.repository.QueueRepository;
 import id.jakforge.openorchestrator.repository.TriggerRepository;
 import id.jakforge.openorchestrator.repository.TriggerRepository.TriggerSchedule;
 import id.jakforge.openorchestrator.security.OpenOrchestratorPrincipal;
@@ -41,6 +43,11 @@ public class TriggerService {
     private final NextRunCalculator nextRunCalculator;
     private final FolderAccessService folderAccessService;
     private final PermissionChecker permissionChecker;
+    private final QueueRepository queueRepository;
+
+    /** Selang pemeriksaan pemicu antrean (V25), detik. */
+    static final int MIN_CHECK_INTERVAL_SECONDS = 5;
+    static final int MAX_CHECK_INTERVAL_SECONDS = 3600;
 
     /**
      * Tanpa {@code folderId}: pemicu seluruh penyewa.
@@ -67,13 +74,15 @@ public class TriggerService {
         // Cron DIVALIDASI di sini, bukan dibiarkan sampai penjadwal. Ekspresi
         // yang salah baru ketahuan pada putaran penjadwal berikutnya, dan orang
         // yang menekan "Buat pemicu" sudah pergi.
+        if (request.isQueue()) validateQueueNumbers(request);
+
         if (request.usesCron() && !Cron.isValid(request.cron())) {
             throw ApiException.badRequest("Ekspresi cron tidak sah: " + request.cron()
                     + ". Bentuknya lima ruas: menit jam tanggal bulan hari, "
                     + "mis. \"0 7 * * 1-5\" untuk tiap hari kerja pukul 07:00.");
         }
 
-        if (!request.usesCron() && request.intervalMinutes() < NextRunCalculator.MIN_INTERVAL_MINUTES) {
+        if (!request.isQueue() && !request.usesCron() && request.intervalMinutes() < NextRunCalculator.MIN_INTERVAL_MINUTES) {
             throw ApiException.badRequest("Selang waktu minimal 1 menit.");
         }
 
@@ -94,17 +103,26 @@ public class TriggerService {
         }
 
         UUID calendarId = resolveCalendar(tenantId, request.calendarId());
+        String sessionPolicy = SessionPolicies.storedOverride(request.sessionPolicy());
 
-        OffsetDateTime nextRunAt = nextRunCalculator.nextRun(request.cron(), request.intervalMinutes(),
-                Cron.zoneOrUtc(request.timezone()), calendarRepository.findDates(calendarId));
+        // Antreannya harus di folder yang sama dengan prosesnya: job yang dibuat
+        // berjalan di folder itu, dan robotnya mengambil butir dari antrean itu.
+        if (request.isQueue() && !folder.equals(queueRepository.findFolderId(tenantId, request.queueName()).orElse(null))) {
+            throw ApiException.badRequest("Antrean '" + request.queueName() + "' tidak ada di folder proses ini.");
+        }
+
+        // Pemicu antrean tidak punya jadwal (V25): penjadwal waktu tidak menyentuhnya.
+        OffsetDateTime nextRunAt = request.isQueue() ? null
+                : nextRunCalculator.nextRun(request.cron(), request.intervalMinutes(),
+                        Cron.zoneOrUtc(request.timezone()), calendarRepository.findDates(calendarId));
 
         boolean alreadyExists = triggerRepository.existsInFolder(tenantId, folder, request.name());
         permissionChecker.requireSave(principal, Permissions.TRIGGERS, alreadyExists);
 
         if (alreadyExists) {
-            triggerRepository.update(tenantId, folder, request.toDefinition(calendarId), nextRunAt);
+            triggerRepository.update(tenantId, folder, request.toDefinition(calendarId, sessionPolicy), nextRunAt);
         } else {
-            triggerRepository.insert(tenantId, folder, request.toDefinition(calendarId), nextRunAt);
+            triggerRepository.insert(tenantId, folder, request.toDefinition(calendarId, sessionPolicy), nextRunAt);
         }
 
         return new TriggerSaveResponse(true, String.valueOf(nextRunAt));
@@ -128,7 +146,7 @@ public class TriggerService {
 
         boolean enable = !schedule.enabled();
 
-        OffsetDateTime nextRunAt = enable
+        OffsetDateTime nextRunAt = enable && !TriggerDefinition.QUEUE_TYPE.equals(schedule.type())
                 ? nextRunCalculator.nextRun(schedule.cron(), schedule.intervalMinutes(),
                         Cron.zoneOrUtc(schedule.timezone()), calendarRepository.findDates(schedule.calendarId()))
                 : null;
@@ -152,6 +170,22 @@ public class TriggerService {
      * dikenal ditolak di sini: pemicu yang diam-diam tanpa kalender akan
      * berjalan di hari libur.
      */
+    private static void validateQueueNumbers(SaveTriggerRequest request) {
+        if (request.queueName() == null) {
+            throw ApiException.badRequest("Pemicu antrean butuh nama antrean (queueName).");
+        }
+        if (request.minNumberOfItems() < 1 || request.itemsActivationThreshold() < 1
+                || request.maxNumberOfPendingAndRunningJobsAllowed() < 1) {
+            throw ApiException.badRequest("Jumlah minimum butir, ambang butir per job, dan batas job aktif paling"
+                    + " kecil 1.");
+        }
+        if (request.checkIntervalSeconds() < MIN_CHECK_INTERVAL_SECONDS
+                || request.checkIntervalSeconds() > MAX_CHECK_INTERVAL_SECONDS) {
+            throw ApiException.badRequest("Selang pemeriksaan antrean harus " + MIN_CHECK_INTERVAL_SECONDS + " sampai "
+                    + MAX_CHECK_INTERVAL_SECONDS + " detik.");
+        }
+    }
+
     private UUID resolveCalendar(UUID tenantId, String calendarId) {
         if (calendarId == null) return null;
 

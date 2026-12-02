@@ -113,9 +113,18 @@ public class LogService {
      */
     public List<Map<String, Object>> search(OpenOrchestratorPrincipal principal, LogSearchRequest request) {
         return toFilter(principal, request)
-                .map(filter -> logRepository.search(principal.tenantId(), filter,
-                        PageLimits.clamp(request.limit(), DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE)))
+                .map(filter -> withFields(logRepository.search(principal.tenantId(), filter,
+                        PageLimits.clamp(request.limit(), DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE))))
                 .orElse(List.of());
+    }
+
+    /** Field log (V22) dibaca sebagai teks JSON; yang dikirim ke dasbor objeknya. */
+    private static List<Map<String, Object>> withFields(List<Map<String, Object>> rows) {
+        for (Map<String, Object> row : rows) {
+            row.computeIfPresent("fields", (name, json) -> LogFields.fromJson(json));
+        }
+
+        return rows;
     }
 
     /**
@@ -149,14 +158,14 @@ public class LogService {
      */
     public FileContent export(OpenOrchestratorPrincipal principal, LogSearchRequest request) {
         List<Map<String, Object>> rows = toFilter(principal, request)
-                .map(filter -> logRepository.search(principal.tenantId(), filter, MAX_EXPORT_ROWS))
+                .map(filter -> withFields(logRepository.search(principal.tenantId(), filter, MAX_EXPORT_ROWS)))
                 .orElse(List.of());
 
         ZoneId zone = clock.getZone();
         StringBuilder csv = new StringBuilder("﻿");
 
         csvRow(csv, "Waktu (" + zone.getId() + ")", "Tingkat", "Robot", "Mesin", "Host Identity", "Proses",
-                "Pekerjaan", "Pemicu", "Pesan");
+                "Pekerjaan", "Pemicu", "Pesan", "Field");
 
         for (Map<String, Object> row : rows) {
             Object loggedAt = row.get("loggedAt");
@@ -165,7 +174,8 @@ public class LogService {
                     loggedAt == null ? "" : CSV_TIME.format(Instant.parse(loggedAt.toString()).atZone(zone)),
                     text(row.get("level")), text(row.get("robotName")), text(row.get("machineName")),
                     text(row.get("hostIdentity")), text(row.get("processName")), text(row.get("jobId")),
-                    triggerLabel(row.get("trigger")), text(row.get("message")));
+                    triggerLabel(row.get("trigger")), text(row.get("message")),
+                    LogFields.toText(fieldsOf(row)));
         }
 
         String fileName = "catatan-" + EXPORT_FILE_TIME.format(LocalDateTime.now(clock)) + ".csv";
@@ -228,9 +238,27 @@ public class LogService {
             }
         }
 
+        // Field log (V22): nama persis seperti dikirim robot; nilai kosong
+        // berarti "asal field-nya ada".
+        String fieldName = Strings.trimToNull(request.field());
+        String fieldValue = fieldName == null ? null : Strings.trimToNull(request.fieldValue());
+
+        if (fieldName != null && fieldName.length() > LogFields.MAX_NAME_LENGTH) {
+            throw ApiException.badRequest("Nama field paling panjang " + LogFields.MAX_NAME_LENGTH + " karakter.");
+        }
+
+        if (fieldValue != null && fieldValue.length() > MAX_SEARCH_LENGTH) {
+            throw ApiException.badRequest("Nilai field paling panjang " + MAX_SEARCH_LENGTH + " karakter.");
+        }
+
         return Optional.of(new LogRepository.Filter(storedSpellings, request.robot(), request.process(), job, folder,
                 Strings.trimToNull(request.machine()), Strings.trimToNull(request.host()), range.from(), range.to(),
-                text, trigger));
+                text, trigger, fieldName, fieldValue));
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, String> fieldsOf(Map<String, Object> row) {
+        return (Map<String, String>) row.get("fields");
     }
 
     /** Pemicu untuk ekspor CSV, dalam bahasa yang dibaca orang. */

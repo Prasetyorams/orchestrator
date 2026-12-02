@@ -69,9 +69,8 @@ const CATATAN: Record<string, string> = {
 const KELOMPOK: { judul: string; sumber: string[] }[] = [
   {
     judul: "Automasi",
-    // NONAKTIF-SEMENTARA (antrean, ember): kembalikan "queues" sesudah "packages" dan
-    // "buckets" sesudah "assets" untuk menampilkan izinnya lagi.
-    sumber: ["processes", "jobs", "triggers", "packages", "assets", "robots", "logs"],
+    // NONAKTIF-SEMENTARA (ember): kembalikan "buckets" sesudah "assets" untuk menampilkan izinnya lagi.
+    sumber: ["processes", "jobs", "triggers", "packages", "queues", "assets", "robots", "logs"],
   },
   {
     judul: "Pengelolaan penyewa",

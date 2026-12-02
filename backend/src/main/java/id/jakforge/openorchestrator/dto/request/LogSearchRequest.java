@@ -15,6 +15,8 @@ import java.util.Map;
  * @param to      akhir rentang custom (tidak termasuk)
  * @param q       potongan teks yang dicari di pesan
  * @param trigger pemicu jalan (V14): job, manual, atau local-schedule
+ * @param field      nama field log (V22) yang harus ada di baris, mis. logF_TransactionStatus
+ * @param fieldValue nilai field itu, persis; kosong = asal field-nya ada
  */
 public record LogSearchRequest(
         List<String> levels,
@@ -29,7 +31,16 @@ public record LogSearchRequest(
         String from,
         String to,
         String q,
-        String trigger) {
+        String trigger,
+        String field,
+        String fieldValue) {
+
+    /** Tanpa saringan field log (sebelum V22). */
+    public LogSearchRequest(List<String> levels, String robot, String process, String jobId, String folderId,
+                            Integer limit, String machine, String host, String time, String from, String to, String q,
+                            String trigger) {
+        this(levels, robot, process, jobId, folderId, limit, machine, host, time, from, to, q, trigger, null, null);
+    }
 
     /** Bentuk lama: tanpa mesin, host identity, waktu, dan teks. */
     public static LogSearchRequest of(List<String> levels, String robot, String process, String jobId,
@@ -57,7 +68,9 @@ public record LogSearchRequest(
                 first(params, "from"),
                 first(params, "to"),
                 first(params, "q"),
-                first(params, "trigger"));
+                first(params, "trigger"),
+                first(params, "field"),
+                first(params, "fieldValue"));
     }
 
     private static String first(Map<String, List<String>> params, String name) {

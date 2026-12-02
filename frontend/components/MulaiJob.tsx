@@ -72,6 +72,7 @@ export function MulaiJob({
   const [mesin, setMesin] = useState("");
   const [jumlah, setJumlah] = useState("1");
   const [prioritas, setPrioritas] = useState<string>("Inherited");
+  const [sesi, setSesi] = useState("");
   const [masukan, setMasukan] = useState("");
   const [bukaSetelan, setBukaSetelan] = useState(true);
   const [bukaArgumen, setBukaArgumen] = useState(false);
@@ -151,6 +152,7 @@ export function MulaiJob({
         machineId: mesinTerpilih?.id,
         count: Number(jumlah),
         priority: prioritas,
+        sessionPolicy: sesi || undefined,
         inputJson: masukan.trim() || undefined,
         source: "Dashboard",
       }),
@@ -434,6 +436,17 @@ export function MulaiJob({
             </select>
           </div>
         </Medan>
+
+        {/* F. Sesi Windows sesudah job (V23) */}
+        <Medan label={t("Sesi sesudah job")} idMedan="mulai-sesi" petunjuk={t(PETUNJUK_SESI)}>
+          <select id="mulai-sesi" value={sesi} onChange={(e) => setSesi(e.target.value)} className={kelasIsian}>
+            {PILIHAN_SESI.map((p) => (
+              <option key={p || "ikut"} value={p}>
+                {t(labelKebijakanSesi(p))}
+              </option>
+            ))}
+          </select>
+        </Medan>
       </Bagian>
 
       <Bagian judul={t("Argumen masukan")} buka={bukaArgumen} onAlih={() => setBukaArgumen(!bukaArgumen)}>
@@ -453,6 +466,18 @@ export function MulaiJob({
       ) : null}
     </Laci>
   );
+}
+
+/** Kebijakan sesi sesudah job (V23); "" = ikut setelan robot (Inherited). */
+export const PILIHAN_SESI = ["", "Logoff", "KeepLoggedIn"];
+
+export const PETUNJUK_SESI =
+  "Hanya untuk Robot Agent unattended. Sesi konsol dan sesi yang sudah ada sebelum job tidak pernah di-log off.";
+
+export function labelKebijakanSesi(p: string | null | undefined): string {
+  if (p === "Logoff") return "Log off sesi buatan robot sesudah job";
+  if (p === "KeepLoggedIn") return "Biarkan sesi tetap login";
+  return "Ikuti setelan robot";
 }
 
 /** Nama prioritas untuk layar; nilainya tetap nama Inggris yang dikirim ke server. */

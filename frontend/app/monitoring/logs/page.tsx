@@ -57,6 +57,9 @@ type Saringan = {
   pemicu: PemicuJalan | "";
   /** Satu pekerjaan — dari "Lihat Log Job Ini" di menu halaman Pekerjaan. */
   jobId: string;
+  /** Field log dari robot (V22) dan nilainya; nilai kosong = asal field-nya ada. */
+  field: string;
+  nilaiField: string;
 };
 
 const SARINGAN_AWAL: Saringan = {
@@ -69,7 +72,19 @@ const SARINGAN_AWAL: Saringan = {
   host: "",
   pemicu: "",
   jobId: "",
+  field: "",
+  nilaiField: "",
 };
+
+/** Field yang ditulis templat REFramework Open Studio — usulan di isian nama field. */
+const FIELD_REFRAMEWORK = [
+  "logF_BusinessProcessName",
+  "logF_TransactionStatus",
+  "logF_TransactionNumber",
+  "logF_TransactionID",
+  "logF_TransactionField1",
+  "logF_TransactionField2",
+];
 
 /** Kolom yang bisa disembunyikan; Waktu dan Pesan selalu tampil. */
 const KOLOM_PILIHAN = ["Tingkat", "Robot|satu", "Mesin|satu", "Host Identity", "Proses|satu", "Pemicu|jalan"];
@@ -122,6 +137,8 @@ function IsiCatatan({ folder }: { folder: FolderNode }) {
       host: alamat.get("host") ?? "",
       pemicu: PEMICU_JALAN.find((p) => p === alamat.get("trigger")) ?? "",
       jobId: alamat.get("jobId") ?? "",
+      field: alamat.get("field") ?? "",
+      nilaiField: alamat.get("field") ? (alamat.get("fieldValue") ?? "") : "",
     });
 
     const kata = alamat.get("q") ?? "";
@@ -159,6 +176,8 @@ function IsiCatatan({ folder }: { folder: FolderNode }) {
     if (saringan.host) alamat.set("host", saringan.host);
     if (saringan.pemicu) alamat.set("trigger", saringan.pemicu);
     if (saringan.jobId) alamat.set("jobId", saringan.jobId);
+    if (saringan.field) alamat.set("field", saringan.field);
+    if (saringan.field && saringan.nilaiField) alamat.set("fieldValue", saringan.nilaiField);
     if (q) alamat.set("q", q);
 
     const kueri = alamat.toString();
@@ -180,6 +199,8 @@ function IsiCatatan({ folder }: { folder: FolderNode }) {
     from: khusus ? saringan.dari : undefined,
     to: khusus ? saringan.sampai : undefined,
     q,
+    field: saringan.field,
+    fieldValue: saringan.nilaiField,
   };
 
   const log = useQuery({
@@ -226,7 +247,8 @@ function IsiCatatan({ folder }: { folder: FolderNode }) {
     (saringan.proses ? 1 : 0) +
     (saringan.host ? 1 : 0) +
     (saringan.pemicu ? 1 : 0) +
-    (saringan.jobId ? 1 : 0);
+    (saringan.jobId ? 1 : 0) +
+    (saringan.field ? 1 : 0);
   const disaring = jumlahAktif > 0 || !!q;
 
   function ubah(sebagian: Partial<Saringan>) {
@@ -323,7 +345,16 @@ function IsiCatatan({ folder }: { folder: FolderNode }) {
         ),
       urut: (l) => l.trigger,
     },
-    { kunci: "Pesan", judul: "Pesan", sel: (l) => <span className="break-all">{tp(l.message)}</span> },
+    {
+      kunci: "Pesan",
+      judul: "Pesan",
+      sel: (l) => (
+        <div>
+          <span className="break-all">{tp(l.message)}</span>
+          <FieldLog fields={l.fields} onPilih={(field, nilaiField) => ubah({ field, nilaiField })} />
+        </div>
+      ),
+    },
   ];
 
   const kolomTampil = semuaKolom.filter((k) => !KOLOM_PILIHAN.includes(k.kunci) || kolom.includes(k.kunci));
@@ -539,6 +570,23 @@ function IsiCatatan({ folder }: { folder: FolderNode }) {
             )}
           </PilSaringan>
 
+          <PilSaringan
+            label={t("Field log")}
+            nilai={saringan.field ? (saringan.nilaiField ? `${saringan.field} = ${saringan.nilaiField}` : saringan.field) : t("Semua")}
+            aktif={!!saringan.field}
+            lebar="w-72"
+          >
+            {(tutup) => (
+              <PanelField
+                saringan={saringan}
+                onPilih={(field, nilaiField) => {
+                  ubah({ field, nilaiField });
+                  tutup();
+                }}
+              />
+            )}
+          </PilSaringan>
+
           {saringan.jobId ? (
             <span className="inline-flex items-center gap-1.5 rounded-lg border border-brandLine bg-brandSoft py-1.5 pl-3 pr-1.5 text-sm text-ink">
               <span className="font-semibold">{t("Pekerjaan|satu")}:</span>
@@ -586,6 +634,85 @@ function IsiCatatan({ folder }: { folder: FolderNode }) {
         {t("Paling banyak {0} baris terbaru yang cocok dengan saringan. Ekspor mengunduh sampai 50.000 baris dengan saringan yang sama.", BATAS_BARIS)}
       </p>
     </div>
+  );
+}
+
+/**
+ * Field log baris itu (V22) sebagai label kecil di bawah pesan. Yang kosong
+ * tidak ditampilkan — REFramework selalu mengirim TransactionField1/2 kosong.
+ * Mengeklik label menyaring dengan field dan nilai itu.
+ */
+function FieldLog({
+  fields,
+  onPilih,
+}: {
+  fields?: Record<string, string> | null;
+  onPilih: (field: string, nilai: string) => void;
+}) {
+  const { t } = useT();
+  const isi = Object.entries(fields ?? {}).filter(([, nilai]) => nilai !== "");
+
+  if (!isi.length) return null;
+
+  return (
+    <span className="mt-1 flex flex-wrap gap-1">
+      {isi.map(([nama, nilai]) => (
+        <button
+          key={nama}
+          type="button"
+          onClick={() => onPilih(nama, nilai)}
+          title={t("Saring dengan field ini")}
+          className="break-all rounded-md bg-slate-100 px-1.5 py-0.5 text-left text-[11px] text-muted transition hover:bg-slate-200 hover:text-ink"
+        >
+          <span className="font-medium">{nama}</span>: {nilai}
+        </button>
+      ))}
+    </span>
+  );
+}
+
+/** Isian saringan field log: nama (dengan usulan REFramework) dan nilai yang boleh kosong. */
+function PanelField({ saringan, onPilih }: { saringan: Saringan; onPilih: (field: string, nilai: string) => void }) {
+  const { t } = useT();
+  const [nama, setNama] = useState(saringan.field);
+  const [nilai, setNilai] = useState(saringan.nilaiField);
+
+  return (
+    <form
+      className="space-y-2 px-1 pb-1 pt-1"
+      onSubmit={(e) => {
+        e.preventDefault();
+        onPilih(nama.trim(), nama.trim() ? nilai.trim() : "");
+      }}
+    >
+      <label className="block">
+        <span className="mb-1 block text-xs font-medium text-muted">{t("Nama field")}</span>
+        <input
+          list="field-log-reframework"
+          value={nama}
+          onChange={(e) => setNama(e.target.value)}
+          maxLength={100}
+          placeholder="logF_TransactionStatus"
+          className={kelasIsian}
+        />
+        <datalist id="field-log-reframework">
+          {FIELD_REFRAMEWORK.map((f) => (
+            <option key={f} value={f} />
+          ))}
+        </datalist>
+      </label>
+      <label className="block">
+        <span className="mb-1 block text-xs font-medium text-muted">{t("Nilai")}</span>
+        <input value={nilai} onChange={(e) => setNilai(e.target.value)} maxLength={200} className={kelasIsian} />
+      </label>
+      <p className="text-xs text-muted">{t("Nilai kosong: semua baris yang membawa field itu.")}</p>
+      <div className="flex justify-end gap-2">
+        {saringan.field ? <Button onClick={() => onPilih("", "")}>{t("Hapus")}</Button> : null}
+        <Button variant="primary" type="submit">
+          {t("Terapkan")}
+        </Button>
+      </div>
+    </form>
   );
 }
 

@@ -113,6 +113,19 @@ public class QueueRepository {
                 .stream().findFirst();
     }
 
+    /** Folder sebuah antrean; kosong kalau antreannya tidak ada. */
+    public Optional<UUID> findFolderId(UUID tenantId, String name) {
+        return database.query("SELECT folder_id FROM queues WHERE tenant_id = ? AND name = ?",
+                (rs, rowNumber) -> rs.getObject(1, UUID.class), tenantId, name).stream().findFirst();
+    }
+
+    /** Butir NEW di satu antrean — yang dihitung pemicu antrean (V25). */
+    public int countNew(UUID tenantId, String queueName) {
+        return database.queryScalar("""
+                SELECT count(*) FROM queue_items WHERE tenant_id = ? AND queue_name = ? AND status = 'NEW'
+                """, tenantId, queueName).map(value -> ((Number) value).intValue()).orElse(0);
+    }
+
     public boolean existsByName(UUID tenantId, String name) {
         return database.exists("SELECT count(*) FROM queues WHERE tenant_id = ? AND name = ?", tenantId, name);
     }

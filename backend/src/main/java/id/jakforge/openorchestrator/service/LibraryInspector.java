@@ -28,6 +28,12 @@ import java.util.zip.ZipFile;
  * tersemat di DLL itu. Robot menaruh DLL itu di folder extensions sebelum
  * menjalankan job yang memakainya.
  *
+ * <p>Sejak V24 feed yang sama juga menerima PAKET ACTIVITY (.nupkg tanpa tag
+ * itu, mis. OpenStudio.Excel.Activities): satu DLL atau lebih di
+ * {@code lib/net4x/}. Robot Agent mengunduhnya sendiri saat dependensi
+ * project.json job-nya belum ada di mesin — jaringan tanpa feed NuGet lain
+ * tidak perlu berbagi folder.
+ *
  * <p>Yang diperiksa: arsip yang utuh dan aman dibuka (aturan yang sama dengan
  * paket proses, {@link PackageInspector}), .nuspec yang terbaca tanpa DTD, tag
  * library, dan DLL-nya. Isi DLL tidak dibuka di sini — itu kode .NET; yang
@@ -41,6 +47,13 @@ final class LibraryInspector {
     static final String INVALID_NAME = "LIBRARY_INVALID_NAME";
 
     static final String TARGET_FOLDER = "lib/net45/";
+
+    static final String KIND_LIBRARY = "Library";
+    static final String KIND_ACTIVITY = "Activity";
+
+    /** DLL paket activity: langsung di folder target .NET Framework 4.x — lib/net45/, lib/net462/, lib/net48/, ... */
+    private static final Pattern ACTIVITY_ASSEMBLY =
+            Pattern.compile("lib/net4[0-9]*/[^/]+\\.dll", Pattern.CASE_INSENSITIVE);
     private static final Set<String> LIBRARY_TAGS = Set.of("openstudio", "library");
     /** Id NuGet: huruf, angka, titik, garis bawah, tanda hubung — juga nama berkas DLL dan bagian alamat unduhan. */
     private static final Pattern NUGET_ID = Pattern.compile("[A-Za-z0-9_][A-Za-z0-9_.-]*");
@@ -51,9 +64,10 @@ final class LibraryInspector {
      * @param assemblyFile jalur DLL di dalam .nupkg, mis. lib/net45/Tagihan.Umum.dll
      * @param dependencies dependensi dari .nuspec, Id → versi
      * @param warnings     yang tidak menghalangi, untuk ditampilkan ke pengunggah
+     * @param kind         {@link #KIND_LIBRARY} atau {@link #KIND_ACTIVITY} (V24)
      */
     record Inspection(String name, String version, String description, String authors, String assemblyFile,
-                      Map<String, String> dependencies, List<String> warnings) {
+                      Map<String, String> dependencies, List<String> warnings, String kind) {
     }
 
     private LibraryInspector() {
@@ -70,8 +84,8 @@ final class LibraryInspector {
         String shownName = fileName == null || fileName.isBlank() ? "library" : fileName;
 
         if (!shownName.toLowerCase(Locale.ROOT).endsWith(".nupkg")) {
-            throw ApiException.badRequest("Berkas '" + shownName + "' bukan library. Yang diterima: .nupkg hasil"
-                    + " Terbitkan proyek Library di OpenStudio.").withCode(FILE_TYPE);
+            throw ApiException.badRequest("Berkas '" + shownName + "' bukan library. Yang diterima: .nupkg library"
+                    + " OpenStudio atau paket activity.").withCode(FILE_TYPE);
         }
 
         return PackageInspector.withZip(file, shownName, zip -> inspect(zip, shownName));
@@ -97,14 +111,10 @@ final class LibraryInspector {
             if (lower.startsWith("lib/") && lower.endsWith(".xaml")) hasWorkflow = true;
         }
 
-        if (!hasLibraryTag(nuspec.tags())) {
-            if (hasWorkflow) {
-                throw ApiException.badRequest("'" + shownName + "' adalah paket proses, bukan library. Unggah lewat"
-                        + " Tenant › Paket › Unggah Paket.").withCode(NOT_LIBRARY);
-            }
-            throw ApiException.badRequest("'" + shownName + "' bukan library OpenStudio: .nuspec-nya tidak bertag"
-                    + " 'OpenStudio Library'. Paket activity dipasang lewat OpenStudio › Kelola Paket.")
-                    .withCode(NOT_LIBRARY);
+        boolean library = hasLibraryTag(nuspec.tags());
+        if (!library && hasWorkflow) {
+            throw ApiException.badRequest("'" + shownName + "' adalah paket proses, bukan library. Unggah lewat"
+                    + " Tenant › Paket › Unggah Paket.").withCode(NOT_LIBRARY);
         }
 
         String name = nuspec.id();
@@ -118,6 +128,8 @@ final class LibraryInspector {
             throw ApiException.badRequest("Id library tidak sah: '" + name + "'. Yang boleh hanya huruf, angka, titik,"
                     + " garis bawah, dan tanda hubung.").withCode(INVALID_NAME);
         }
+
+        if (!library) return inspectActivity(zip, entries, shownName, nuspec, name, version, assemblies);
 
         // Tepat satu DLL, langsung di lib/net45/: itulah yang ditaruh robot di
         // folder extensions. DLL lain — di target lain atau di subfolder — tidak
@@ -146,7 +158,46 @@ final class LibraryInspector {
         }
 
         return new Inspection(name, version, cut(nuspec.description(), MAX_DESCRIPTION_LENGTH),
-                cut(nuspec.authors(), MAX_AUTHORS_LENGTH), assemblyFile, nuspec.dependencies(), List.copyOf(warnings));
+                cut(nuspec.authors(), MAX_AUTHORS_LENGTH), assemblyFile, nuspec.dependencies(), List.copyOf(warnings),
+                KIND_LIBRARY);
+    }
+
+    /**
+     * Paket activity (V24): satu DLL atau lebih langsung di lib/net4x/, semuanya
+     * berkas PE. DLL utamanya {@code <Id>.dll} kalau ada.
+     */
+    private static Inspection inspectActivity(ZipFile zip, Map<String, ZipEntry> entries, String shownName,
+                                              Nuspec nuspec, String name, String version, List<String> assemblies)
+            throws IOException {
+        List<String> targets = assemblies.stream().filter(p -> ACTIVITY_ASSEMBLY.matcher(p).matches()).toList();
+        if (targets.isEmpty()) {
+            throw ApiException.badRequest("'" + shownName + "' bukan library OpenStudio maupun paket activity:"
+                    + " tidak ada DLL di lib/net4x/ (mis. lib/net462/" + name + ".dll).").withCode(ASSEMBLY);
+        }
+
+        for (String target : targets) {
+            ZipEntry entry = entries.get(entries.keySet().stream()
+                    .filter(p -> PackageInspector.unescapePart(p).equals(target)).findFirst().orElseThrow());
+            byte[] header = readHeader(zip, entry);
+            if (header.length < 2 || header[0] != 'M' || header[1] != 'Z') {
+                throw ApiException.badRequest(target + " di '" + shownName + "' bukan DLL .NET.").withCode(ASSEMBLY);
+            }
+        }
+
+        String expected = name + ".dll";
+        String assemblyFile = targets.stream()
+                .filter(p -> p.substring(p.lastIndexOf('/') + 1).equalsIgnoreCase(expected))
+                .findFirst().orElse(null);
+
+        List<String> warnings = new ArrayList<>();
+        if (assemblyFile == null) {
+            assemblyFile = targets.getFirst();
+            warnings.add("Tidak ada " + expected + " di lib/net4x/; DLL utamanya dianggap " + assemblyFile + ".");
+        }
+
+        return new Inspection(name, version, cut(nuspec.description(), MAX_DESCRIPTION_LENGTH),
+                cut(nuspec.authors(), MAX_AUTHORS_LENGTH), assemblyFile, nuspec.dependencies(), List.copyOf(warnings),
+                KIND_ACTIVITY);
     }
 
     private static boolean isTargetAssembly(String path) {

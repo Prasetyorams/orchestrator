@@ -28,6 +28,7 @@ import java.util.Map;
  * @param countMalformed {@code count} dikirim tapi bukan bilangan bulat — "1.5", "-", "dua"
  * @param processId      proses lewat id-nya (V12); kalau dikirim, ia yang menentukan nama dan foldernya
  * @param machineId      mesin lewat id-nya (V12); kalau dikirim, ia yang menentukan {@code machineName}
+ * @param sessionPolicy  kebijakan sesi sesudah job (V23): Inherited (kosong), Logoff, atau KeepLoggedIn
  */
 public record CreateJobRequest(
         String processName,
@@ -41,7 +42,8 @@ public record CreateJobRequest(
         Integer count,
         boolean countMalformed,
         String processId,
-        String machineId) {
+        String machineId,
+        String sessionPolicy) {
 
     static final String DEFAULT_SOURCE = "Manual";
 
@@ -61,7 +63,8 @@ public record CreateJobRequest(
                 count,
                 rawCount != null && count == null,
                 RequestBodies.trimmedText(body, "processId"),
-                RequestBodies.trimmedText(body, "machineId"));
+                RequestBodies.trimmedText(body, "machineId"),
+                RequestBodies.trimmedText(body, "sessionPolicy"));
     }
 
     /**

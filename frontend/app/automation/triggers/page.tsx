@@ -11,6 +11,7 @@ import { Badge, Button, Card, Galat, IconButton } from "@/components/ui/primitiv
 import { DataTable } from "@/components/DataTable";
 import { Dialog, Isian, kelasIsian } from "@/components/Dialog";
 import { BilahAlat, PerluFolder } from "@/components/HalamanFolder";
+import { PETUNJUK_SESI, PILIHAN_SESI, labelKebijakanSesi } from "@/components/MulaiJob";
 
 /**
  * Contoh cron yang bisa diklik.
@@ -97,12 +98,17 @@ function IsiPemicu({ folder }: { folder: FolderNode }) {
             {
               judul: "Jadwal",
               sel: (p) =>
-                p.cron ? (
+                p.type === "Queue" ? (
+                  <span className="text-muted">
+                    {t("Antrean {0} (min {1}, maks {2} job)", p.queueName ?? "?", p.minNumberOfItems ?? 1,
+                      p.maxNumberOfPendingAndRunningJobsAllowed ?? 1)}
+                  </span>
+                ) : p.cron ? (
                   <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs">{p.cron}</code>
                 ) : (
                   <span className="text-muted">{t("tiap {0} menit", p.intervalMinutes)}</span>
                 ),
-              urut: (p) => p.cron ?? `${p.intervalMinutes}m`,
+              urut: (p) => (p.type === "Queue" ? `q:${p.queueName}` : (p.cron ?? `${p.intervalMinutes}m`)),
             },
             { judul: "Zona Waktu", sel: (p) => <span className="text-muted">{p.timezone}</span>, urut: (p) => p.timezone },
             {
@@ -199,11 +205,24 @@ function DialogPemicu({
   const [namaProses, setNamaProses] = useState(awal?.processName ?? "");
   const [namaRobot, setNamaRobot] = useState(awal?.robotName ?? "");
   const [pakaiCron, setPakaiCron] = useState(!!awal?.cron);
+  // Pemicu antrean (V25): job dibuat menurut jumlah butir baru, bukan jadwal.
+  const [pakaiAntrean, setPakaiAntrean] = useState(awal?.type === "Queue");
+  const [antrean, setAntrean] = useState(awal?.queueName ?? "");
+  const [minButir, setMinButir] = useState(awal?.minNumberOfItems ?? 1);
+  const [ambang, setAmbang] = useState(awal?.itemsActivationThreshold ?? 1);
+  const [maksJob, setMaksJob] = useState(awal?.maxNumberOfPendingAndRunningJobsAllowed ?? 1);
+  const [selangCek, setSelangCek] = useState(awal?.checkIntervalSeconds ?? 30);
+  const daftarAntrean = useQuery({
+    queryKey: ["queues", folder.id],
+    queryFn: () => OpenOrchestratorApi.queues(folder.id),
+    enabled: pakaiAntrean,
+  });
   const [cron, setCron] = useState(awal?.cron ?? "0 7 * * 1-5");
   const [selang, setSelang] = useState(awal?.intervalMinutes || 60);
   const [zona, setZona] = useState(awal?.timezone ?? "Asia/Jakarta");
   const [prioritas, setPrioritas] = useState(awal?.priority ?? "Normal");
   const [kalender, setKalender] = useState(awal?.calendarId ?? "");
+  const [sesi, setSesi] = useState(awal?.sessionPolicy ?? "");
   const [galat, setGalat] = useState("");
 
   // Penyunting pemicu boleh membaca daftar kalender (triggers.read cukup).
@@ -221,6 +240,7 @@ function DialogPemicu({
   function kirim() {
     if (!nama.trim()) return setGalat(t("Nama pemicu wajib diisi."));
     if (!namaProses) return setGalat(t("Pilih prosesnya dulu."));
+    if (pakaiAntrean && !antrean) return setGalat(t("Pilih antreannya dulu."));
 
     simpan.mutate({
       name: nama.trim(),
@@ -232,7 +252,19 @@ function DialogPemicu({
       enabled: awal?.enabled ?? true,
       // Kosong berarti tanpa kalender — dikirim juga, supaya melepasnya tersimpan.
       calendarId: kalender,
-      ...(pakaiCron ? { cron: cron.trim() } : { intervalMinutes: Number(selang) || 60 }),
+      sessionPolicy: sesi || "Inherited",
+      ...(pakaiAntrean
+        ? {
+            type: "Queue",
+            queueName: antrean,
+            minNumberOfItems: Number(minButir) || 1,
+            itemsActivationThreshold: Number(ambang) || 1,
+            maxNumberOfPendingAndRunningJobsAllowed: Number(maksJob) || 1,
+            checkIntervalSeconds: Number(selangCek) || 30,
+          }
+        : pakaiCron
+          ? { cron: cron.trim() }
+          : { intervalMinutes: Number(selang) || 60 }),
     });
   }
 
@@ -287,21 +319,67 @@ function DialogPemicu({
       <div className="mb-3 flex gap-2 rounded-lg bg-slate-100 p-1">
         <button
           type="button"
-          onClick={() => setPakaiCron(false)}
-          className={`flex-1 rounded-md px-3 py-1.5 text-sm ${!pakaiCron ? "bg-card font-medium shadow-sm" : "text-muted"}`}
+          onClick={() => {
+            setPakaiCron(false);
+            setPakaiAntrean(false);
+          }}
+          className={`flex-1 rounded-md px-3 py-1.5 text-sm ${!pakaiCron && !pakaiAntrean ? "bg-card font-medium shadow-sm" : "text-muted"}`}
         >
           {t("Selang waktu")}
         </button>
         <button
           type="button"
-          onClick={() => setPakaiCron(true)}
-          className={`flex-1 rounded-md px-3 py-1.5 text-sm ${pakaiCron ? "bg-card font-medium shadow-sm" : "text-muted"}`}
+          onClick={() => {
+            setPakaiCron(true);
+            setPakaiAntrean(false);
+          }}
+          className={`flex-1 rounded-md px-3 py-1.5 text-sm ${pakaiCron && !pakaiAntrean ? "bg-card font-medium shadow-sm" : "text-muted"}`}
         >
           Cron
         </button>
+        <button
+          type="button"
+          onClick={() => setPakaiAntrean(true)}
+          className={`flex-1 rounded-md px-3 py-1.5 text-sm ${pakaiAntrean ? "bg-card font-medium shadow-sm" : "text-muted"}`}
+        >
+          {t("Antrean")}
+        </button>
       </div>
 
-      {pakaiCron ? (
+      {pakaiAntrean ? (
+        <>
+          <Isian
+            label={t("Antrean")}
+            petunjuk={t("Job dibuat saat butir baru masuk ke antrean ini, dan diperiksa lagi berkala.")}
+          >
+            <select value={antrean} onChange={(e) => setAntrean(e.target.value)} className={kelasIsian}>
+              <option value="">{t("Pilih antrean...")}</option>
+              {awal?.queueName && !(daftarAntrean.data ?? []).some((q) => q.name === awal.queueName) ? (
+                <option value={awal.queueName}>{awal.queueName}</option>
+              ) : null}
+              {(daftarAntrean.data ?? []).map((q) => (
+                <option key={q.id} value={q.name}>
+                  {q.name}
+                </option>
+              ))}
+            </select>
+          </Isian>
+          <div className="grid gap-x-4 sm:grid-cols-2">
+            <Isian label={t("Minimum butir untuk memicu")}>
+              <input type="number" min={1} value={minButir} onChange={(e) => setMinButir(Number(e.target.value))} className={kelasIsian} />
+            </Isian>
+            <Isian label={t("Job tambahan tiap (butir)")}>
+              <input type="number" min={1} value={ambang} onChange={(e) => setAmbang(Number(e.target.value))} className={kelasIsian} />
+            </Isian>
+            <Isian label={t("Maksimum job menunggu dan berjalan")}>
+              <input type="number" min={1} value={maksJob} onChange={(e) => setMaksJob(Number(e.target.value))} className={kelasIsian} />
+            </Isian>
+            <Isian label={t("Periksa ulang tiap (detik)")}>
+              <input type="number" min={5} max={3600} value={selangCek} onChange={(e) => setSelangCek(Number(e.target.value))} className={kelasIsian} />
+            </Isian>
+          </div>
+        </>
+      ) : pakaiCron ? (
         <>
           <Isian
             label={t("Ekspresi cron")}
@@ -369,6 +447,16 @@ function DialogPemicu({
           {(daftarKalender.data ?? []).map((k) => (
             <option key={k.id} value={k.id}>
               {k.name} ({t("{0} tanggal", k.dayCount)})
+            </option>
+          ))}
+        </select>
+      </Isian>
+
+      <Isian label={t("Sesi sesudah job")} petunjuk={t(PETUNJUK_SESI)}>
+        <select value={sesi} onChange={(e) => setSesi(e.target.value)} className={kelasIsian}>
+          {PILIHAN_SESI.map((p) => (
+            <option key={p || "ikut"} value={p}>
+              {t(labelKebijakanSesi(p))}
             </option>
           ))}
         </select>

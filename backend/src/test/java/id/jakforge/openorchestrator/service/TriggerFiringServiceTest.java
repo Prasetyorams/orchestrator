@@ -51,13 +51,13 @@ class TriggerFiringServiceTest {
 
     private DueTrigger dueTrigger(String cron, String priority) {
         return new DueTrigger(UUID.randomUUID(), tenantId, folderId, "Harian", "Tagihan", null, 30, cron, priority,
-                "UTC", null, OffsetDateTime.parse("2026-09-27T09:59:00Z"));
+                "UTC", null, OffsetDateTime.parse("2026-09-27T09:59:00Z"), null);
     }
 
     /** Pemicu harian 07:00 dengan kalender, yang jadwalnya {@code slot}. */
     private DueTrigger withCalendar(String cron, int interval, String zone, String slot) {
         return new DueTrigger(UUID.randomUUID(), tenantId, folderId, "Harian", "Tagihan", null, interval, cron, "Normal",
-                zone, calendars.id, OffsetDateTime.parse(slot));
+                zone, calendars.id, OffsetDateTime.parse(slot), null);
     }
 
     private boolean logMentions(String text) {

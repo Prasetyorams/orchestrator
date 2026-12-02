@@ -19,6 +19,7 @@ import id.jakforge.openorchestrator.model.JobState;
 import id.jakforge.openorchestrator.model.JobTransitions;
 import id.jakforge.openorchestrator.model.LogLevel;
 import id.jakforge.openorchestrator.model.RobotStatus;
+import id.jakforge.openorchestrator.model.TriggerDefinition;
 import id.jakforge.openorchestrator.repository.AttachmentRepository;
 import id.jakforge.openorchestrator.repository.CalendarRepository;
 import id.jakforge.openorchestrator.repository.JobRepository;
@@ -95,6 +96,7 @@ public class AgentService {
     private final JwtService jwtService;
     private final SecretBox secretBox;
     private final OpenOrchestratorProperties properties;
+    private final AgentUpdateService agentUpdateService;
 
     // -----------------------------------------------------------------
     // Jadwal
@@ -223,8 +225,12 @@ public class AgentService {
 
         int settingsVersion = machineRepository.findSettingsVersion(machineId).orElse(1);
 
+        // Pembaruan otomatis (V26): versi sasaran yang belum terpasang di mesin ini.
+        Map<String, Object> agentUpdate = agentUpdateService.forAgent(agent.tenantId(), machineId,
+                request.agentVersion());
+
         return new AgentHeartbeatResponse(Timestamps.nowText(), new ArrayList<>(commands.values()), settingsVersion,
-                settings.heartbeatSeconds(), settings.heartbeatBusySeconds());
+                settings.heartbeatSeconds(), settings.heartbeatBusySeconds(), agentUpdate);
     }
 
     /**
@@ -375,13 +381,22 @@ public class AgentService {
         result.put("priority", job.get("priority"));
         result.put("runtimeType", job.get("runtimeType"));
         result.put("package", packageInfo);
-        result.put("libraries", libraries.libraries().stream().map(AgentService::libraryInfo).toList());
+        // Paket activity dari feed (V24) tidak ikut libraries[]: robot mengunduhnya
+        // sendiri saat membaca dependensi project.json — sudah dicatat di atas.
+        result.put("libraries", libraries.libraries().stream().filter(library -> !library.activity())
+                .map(AgentService::libraryInfo).toList());
         result.put("entryPoint", plan.get("entryPoint"));
         result.put("inputJson", job.get("inputJson"));
         result.put("leaseExpiresAt", job.get("leaseExpiresAt"));
         result.put("timeoutSeconds", timeoutSeconds);
         result.put("stopGraceSeconds", stopGraceSeconds);
-        result.put("sessionPolicy", robot.get("sessionPolicy"));
+        // Asal pemicunya (V25): Queue (dengan antreannya), Time, atau null untuk job tanpa pemicu.
+        result.put("triggerType", job.get("queueName") != null ? TriggerDefinition.QUEUE_TYPE
+                : job.get("triggerId") != null ? "Time" : null);
+        result.put("queueName", job.get("queueName"));
+        // Pemicu/Start Job (V23) menimpa bawaan robot; tanpa keduanya Logoff.
+        result.put("sessionPolicy", SessionPolicies.effective((String) job.get("sessionPolicy"),
+                (String) robot.get("sessionPolicy")));
         result.put("windowsPasswordLocal", robot.get("windowsPasswordLocal"));
         result.put("executorToken", executorToken);
 
@@ -622,7 +637,7 @@ public class AgentService {
                     robotName, machineName, job == null ? null : (String) job.get("processName"), jobId,
                     RequestBodies.text(line, "loggedAt"), RequestBodies.optionalLong(line, "seq"),
                     truncate(RequestBodies.trimmedText(line, "source"), 160),
-                    RequestBodies.optionalInteger(line, "sessionId"));
+                    RequestBodies.optionalInteger(line, "sessionId"), LogFields.toJson(line.get("fields")));
         }
 
         // Yang tidak tertulis: baris cacat, milik mesin lain, terlalu rinci,
@@ -735,10 +750,14 @@ public class AgentService {
     }
 
     private static String truncateBytes(String text) {
-        byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
-        if (bytes.length <= MAX_LOG_MESSAGE_BYTES) return text;
+        return truncateBytes(text, MAX_LOG_MESSAGE_BYTES);
+    }
 
-        String cut = new String(bytes, 0, MAX_LOG_MESSAGE_BYTES, StandardCharsets.UTF_8);
+    static String truncateBytes(String text, int maxBytes) {
+        byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
+        if (bytes.length <= maxBytes) return text;
+
+        String cut = new String(bytes, 0, maxBytes, StandardCharsets.UTF_8);
         // Potongan di tengah karakter multibita menjadi U+FFFD; buang itu.
         return cut.replaceAll("�+$", "") + " …";
     }

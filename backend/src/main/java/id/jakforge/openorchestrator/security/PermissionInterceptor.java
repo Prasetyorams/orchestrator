@@ -189,16 +189,15 @@ public class PermissionInterceptor implements HandlerInterceptor {
             requires(DELETE, "/api/calendars/{id}", "calendars.delete"),
 
             // --- antrean: menambah, mengambil, dan melaporkan butir mengubah isi antreannya ---
-            // NONAKTIF-SEMENTARA (antrean): QueueController dimatikan; buka komentar bersamanya.
-            // requires(GET, "/api/queues", "queues.read"),
-            // requires(POST, "/api/queues", "queues.create"),
-            // requires(PUT, "/api/queues/{name}/folder", "queues.update"),
-            // requires(DELETE, "/api/queues/{name}", "queues.delete"),
-            // requires(GET, "/api/queues/{name}/items", "queues.read"),
-            // requires(POST, "/api/queues/{name}/items", "queues.update"),
-            // requires(POST, "/api/queues/{name}/next", "queues.update"),
-            // requires(POST, "/api/queues/items/{id}/result", "queues.update"),
-            // requires(DELETE, "/api/queues/items/{id}", "queues.delete"),
+            requires(GET, "/api/queues", "queues.read"),
+            requires(POST, "/api/queues", "queues.create"),
+            requires(PUT, "/api/queues/{name}/folder", "queues.update"),
+            requires(DELETE, "/api/queues/{name}", "queues.delete"),
+            requires(GET, "/api/queues/{name}/items", "queues.read"),
+            requires(POST, "/api/queues/{name}/items", "queues.update"),
+            requires(POST, "/api/queues/{name}/next", "queues.update"),
+            requires(POST, "/api/queues/items/{id}/result", "queues.update"),
+            requires(DELETE, "/api/queues/items/{id}", "queues.delete"),
 
             // --- aset, termasuk kredensial ---
             requires(GET, "/api/assets", "assets.read"),
@@ -234,6 +233,12 @@ public class PermissionInterceptor implements HandlerInterceptor {
             requires(PUT, "/api/robots/{name}", "robots.create"),
             requires(DELETE, "/api/robots/{name}", "robots.delete"),
             requires(GET, "/api/machines", "machines.read"),
+            // Pembaruan otomatis Robot Agent (V26): pemasang, versi sasaran, patokan per mesin.
+            requires(GET, "/api/agent-updates", "machines.read"),
+            requires(POST, "/api/agent-updates", "machines.update"),
+            requires(PUT, "/api/agent-updates/target", "machines.update"),
+            requires(PUT, "/api/agent-updates/machines/{name}", "machines.update"),
+            requires(DELETE, "/api/agent-updates/{version}", "machines.update"),
             requires(POST, "/api/machines", "machines.create"),
             requires(PUT, "/api/machines/{name}", "machines.update"),
             requires(POST, "/api/machines/{name}/key", "machines.update"),
@@ -254,6 +259,9 @@ public class PermissionInterceptor implements HandlerInterceptor {
             agent(GET, "/api/agent/triggers"),
             agent(GET, "/api/agent/ws"),
             agent(GET, "/api/agent/libraries/{name}/{version}/content"),
+            agent(GET, "/api/agent/activities/{name}/{version}/content"),
+            agent(GET, "/api/agent/updates/{version}/content"),
+            agent(POST, "/api/agent/update-status"),
 
             // --- catatan dan peringatan ---
             requires(GET, "/api/logs", "logs.read"),

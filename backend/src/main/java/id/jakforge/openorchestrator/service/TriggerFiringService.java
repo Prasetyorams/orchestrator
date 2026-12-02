@@ -136,7 +136,8 @@ public class TriggerFiringService {
         jobRepository.insert(new JobRepository.NewJob(jobId, trigger.tenantId(), trigger.folderId(),
                 trigger.processName(), trigger.robotName(), null, null, TRIGGER_JOB_SOURCE,
                 trigger.priority() == null ? DEFAULT_PRIORITY : JobPriorities.storedOrNormal(trigger.priority()),
-                "Dijadwalkan oleh pemicu '" + trigger.name() + "'.", null, null));
+                "Dijadwalkan oleh pemicu '" + trigger.name() + "'.", null, null, trigger.sessionPolicy(), trigger.id(),
+                null));
 
         triggerRepository.recordRun(trigger.id(), nextRunAt);
 

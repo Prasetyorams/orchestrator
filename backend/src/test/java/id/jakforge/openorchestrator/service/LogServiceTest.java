@@ -272,6 +272,33 @@ class LogServiceTest {
     }
 
     @Test
+    @DisplayName("saringan field log (V22): dengan nilai lewat @>, tanpa nilai = field-nya ada; nama terlalu panjang 400")
+    void fieldFilter() {
+        logService.search(principal, new LogSearchRequest(null, null, null, null, null, null, null, null, null, null,
+                null, null, null, " logF_TransactionStatus ", " BusinessException "));
+
+        assertTrue(database.lastStatement().contains("fields @> jsonb_build_object(?::text, ?::text)"),
+                database.lastStatement());
+        assertTrue(database.lastArguments().contains("logF_TransactionStatus")
+                && database.lastArguments().contains("BusinessException"), database.lastArguments().toString());
+
+        logService.search(principal, new LogSearchRequest(null, null, null, null, null, null, null, null, null, null,
+                null, null, null, "logF_TransactionID", " "));
+
+        assertTrue(database.lastStatement().contains("fields ->> ? IS NOT NULL"), database.lastStatement());
+        assertTrue(!database.lastStatement().contains("@>"), database.lastStatement());
+
+        int before = database.statements.size();
+        ApiException error = assertThrows(ApiException.class, () -> logService.search(principal,
+                new LogSearchRequest(null, null, null, null, null, null, null, null, null, null, null, null, null,
+                        "x".repeat(101), null)));
+
+        assertEquals(HttpStatus.BAD_REQUEST, error.status());
+        assertEquals("Nama field paling panjang 100 karakter.", error.getMessage());
+        assertEquals(before, database.statements.size());
+    }
+
+    @Test
     @DisplayName("saringan pemicu (V14): ejaan bebas dibakukan; pemicu tak dikenal ditolak 400 tanpa kueri")
     void triggerFilter() {
         logService.search(principal, new LogSearchRequest(null, null, null, null, null, null, null, null, null, null,
@@ -348,7 +375,7 @@ class LogServiceTest {
 
         assertEquals("catatan-20260930-120000.csv", file.fileName());
         assertEquals("text/csv; charset=UTF-8", file.contentType());
-        assertTrue(csv.startsWith("﻿Waktu (Asia/Jakarta),Tingkat,Robot,Mesin,Host Identity,Proses,Pekerjaan,Pemicu,Pesan\r\n"),
+        assertTrue(csv.startsWith("﻿Waktu (Asia/Jakarta),Tingkat,Robot,Mesin,Host Identity,Proses,Pekerjaan,Pemicu,Pesan,Field\r\n"),
                 csv);
         assertTrue(database.lastStatement().contains("LIMIT ?")
                 && database.lastArguments().getLast().equals(LogService.MAX_EXPORT_ROWS), database.lastArguments().toString());

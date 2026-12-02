@@ -193,4 +193,24 @@ class LibraryResolverTest {
         assertTrue(resolve(null).ok());
         assertTrue(asked.isEmpty());
     }
+    @Test
+    @DisplayName("paket activity di feed (V24): versinya diberikan bila ada; versi yang tidak ada bukan masalah")
+    void activityPackages() {
+        feed.add(new LibraryResolver.Available("OpenStudio.Excel.Activities", "2.0.0", "sha-x", 100, Map.of(),
+                LibraryInspector.KIND_ACTIVITY));
+
+        LibraryResolver.Resolution found = resolve(Map.of("OpenStudio.Excel.Activities", "[2.0.0]"));
+        assertTrue(found.ok(), found.problems().toString());
+        assertEquals(List.of("OpenStudio.Excel.Activities 2.0.0"), names(found));
+        assertTrue(found.libraries().getFirst().activity());
+
+        LibraryResolver.Resolution missing = resolve(Map.of("OpenStudio.Excel.Activities", "1.0.0"));
+        assertTrue(missing.ok(), missing.problems().toString());
+        assertTrue(missing.libraries().isEmpty());
+
+        // Yang ditandai library di project.json tetap harus ada versinya.
+        LibraryResolver.Resolution declared = LibraryResolver.resolve(Map.of("OpenStudio.Excel.Activities", "1.0.0"),
+                List.of("OpenStudio.Excel.Activities"), lowerName -> feed);
+        assertEquals(1, declared.problems().size(), declared.problems().toString());
+    }
 }

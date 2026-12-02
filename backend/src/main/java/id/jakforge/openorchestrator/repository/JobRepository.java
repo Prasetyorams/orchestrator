@@ -57,7 +57,7 @@ public class JobRepository {
             contract_version, attempt, retry_of, retried, error_code, failure_inferred,
             lease_expires_at, running_at, unresponsive_since, stop_requested_at,
             session_id, windows_user, executor_pid, timeout_seconds, stop_grace_seconds,
-            package_name, package_version, package_sha256, paused_at,
+            package_name, package_version, package_sha256, paused_at, session_policy,
             """ + ACTION_COLUMNS;
 
     /** Yang dikembalikan saat job berubah keadaan — cukup untuk peringatan dan percobaan ulang. */
@@ -126,10 +126,22 @@ public class JobRepository {
      * @param targetMachineName mesin yang diminta; null = mesin mana pun
      * @param runtimeType       tipe runtime yang diminta; null = runtime mana pun
      * @param restartedFrom     job lama yang dijalankan ulang, atau null
+     * @param sessionPolicy     kebijakan sesi sesudah job (V23); null = ikut robot
+     * @param triggerId         pemicu yang membuatnya (V25), atau null
+     * @param queueName         antrean pemicu antrean yang membuatnya (V25), atau null
      */
     public record NewJob(UUID id, UUID tenantId, UUID folderId, String processName, String targetRobotName,
                          String targetMachineName, String runtimeType, String source, String priority,
-                         String info, String inputJson, UUID restartedFrom) {
+                         String info, String inputJson, UUID restartedFrom, String sessionPolicy, UUID triggerId,
+                         String queueName) {
+
+        /** Tanpa pemicu: Start Job, Studio, Jalankan Ulang. */
+        public NewJob(UUID id, UUID tenantId, UUID folderId, String processName, String targetRobotName,
+                      String targetMachineName, String runtimeType, String source, String priority, String info,
+                      String inputJson, UUID restartedFrom, String sessionPolicy) {
+            this(id, tenantId, folderId, processName, targetRobotName, targetMachineName, runtimeType, source,
+                    priority, info, inputJson, restartedFrom, sessionPolicy, null, null);
+        }
     }
 
     /**
@@ -142,11 +154,22 @@ public class JobRepository {
                 INSERT INTO jobs
                     (id, tenant_id, folder_id, process_name, robot_name, target_robot_name, machine_name,
                      state, source, priority, progress, info, input_json, created_at,
-                     target_machine_name, runtime_type, restarted_from)
-                VALUES (?, ?, ?, ?, ?, ?, ?, 'PENDING', ?, ?, 0, ?, ?, now(), ?, ?, ?)
+                     target_machine_name, runtime_type, restarted_from, session_policy, trigger_id, queue_name)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 'PENDING', ?, ?, 0, ?, ?, now(), ?, ?, ?, ?, ?, ?)
                 """, job.id(), job.tenantId(), job.folderId(), job.processName(), job.targetRobotName(),
                 job.targetRobotName(), null, job.source(), job.priority(), job.info(), job.inputJson(),
-                job.targetMachineName(), job.runtimeType(), job.restartedFrom());
+                job.targetMachineName(), job.runtimeType(), job.restartedFrom(), job.sessionPolicy(),
+                job.triggerId(), job.queueName());
+    }
+
+    /**
+     * Job sebuah pemicu yang belum berakhir — menunggu maupun dipegang robot.
+     * Yang dibandingkan pemicu antrean (V25) dengan batas job aktifnya.
+     */
+    public int countActiveForTrigger(UUID triggerId) {
+        return database.queryScalar("""
+                SELECT count(*) FROM jobs WHERE trigger_id = ? AND (state = 'PENDING' OR state IN %s)
+                """.formatted(HELD_STATES), triggerId).map(value -> ((Number) value).intValue()).orElse(0);
     }
 
     /**
@@ -317,7 +340,8 @@ public class JobRepository {
                                  j.created_at
                         LIMIT 1
                         FOR UPDATE SKIP LOCKED)
-             RETURNING id, process_name, folder_id, input_json, attempt, priority, lease_expires_at, runtime_type
+             RETURNING id, process_name, folder_id, input_json, attempt, priority, lease_expires_at, runtime_type,
+                       session_policy, source, trigger_id, queue_name
                 """.formatted(machineServesFolder("?"), Database.placeholders(freeRuntimeTypes.size())),
                 args.toArray())
                 .stream().findFirst();
@@ -948,10 +972,10 @@ public class JobRepository {
                 INSERT INTO jobs
                     (id, tenant_id, folder_id, process_name, robot_name, target_robot_name, state, source,
                      priority, progress, info, input_json, created_at, attempt, retry_of,
-                     target_machine_name, runtime_type)
+                     target_machine_name, runtime_type, session_policy, trigger_id, queue_name)
                 SELECT ?, tenant_id, folder_id, process_name, target_robot_name, target_robot_name, 'PENDING',
                        'Retry', priority, 0, ?, input_json, now(), attempt + 1, id,
-                       target_machine_name, runtime_type
+                       target_machine_name, runtime_type, session_policy, trigger_id, queue_name
                   FROM jobs WHERE id = ?
                 """, retryId, info, UUID.fromString((String) failed.get("id")));
 

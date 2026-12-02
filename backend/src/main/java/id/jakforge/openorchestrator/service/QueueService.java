@@ -21,6 +21,7 @@ import id.jakforge.openorchestrator.repository.QueueRepository.QueueItemSummary;
 import id.jakforge.openorchestrator.repository.QueueRepository.QueueSettings;
 import id.jakforge.openorchestrator.security.OpenOrchestratorPrincipal;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -57,6 +58,7 @@ public class QueueService {
     private final AlertRepository alertRepository;
     private final FolderAccessService folderAccessService;
     private final OpenOrchestratorProperties properties;
+    private final ApplicationEventPublisher events;
 
     /** Tanpa {@code folderId}: antrean seluruh penyewa. */
     public List<Map<String, Object>> findAll(OpenOrchestratorPrincipal principal, String folderId) {
@@ -129,6 +131,9 @@ public class QueueService {
         UUID itemId = UUID.randomUUID();
         queueRepository.insertItem(itemId, tenantId, queueName, request.reference(), request.priority(),
                 request.content());
+
+        // Pemicu antrean (V25) dinilai sesudah butirnya tersimpan.
+        events.publishEvent(new QueueTriggerEvents.ItemsAdded(tenantId, queueName));
 
         return CreatedResponse.of(itemId);
     }

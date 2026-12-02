@@ -532,6 +532,8 @@ export type Library = {
   version: string;
   description: string | null;
   authors: string | null;
+  /** Library OpenStudio, atau paket activity (V24) yang diunduh Robot Agent sendiri. */
+  kind?: "Library" | "Activity";
   /** Jalur DLL di dalam .nupkg, mis. lib/net45/Tagihan.Umum.dll. */
   assemblyFile: string;
   /** Dependensi dari .nuspec, Id → versi. */
@@ -554,6 +556,35 @@ export type UploadLibraryResult = {
   assemblyFile: string;
   dependencies: Record<string, string>;
   warnings: string[];
+  kind?: "Library" | "Activity";
+};
+
+/** Pemasang Robot Agent satu versi (V26). */
+export type AgentUpdateVersion = {
+  version: string;
+  fileName: string | null;
+  sizeBytes: number;
+  sha256: string;
+  releaseNotes: string | null;
+  uploadedBy: string | null;
+  uploadedAt: string;
+};
+
+/** Mesin di halaman Pembaruan Agent: versi, patokan, dan laporan terakhir agent. */
+export type AgentUpdateMachine = {
+  name: string;
+  agentVersion: string | null;
+  lastAgentHeartbeatAt: string | null;
+  /** null = ikut sasaran penyewa, "none" = jangan perbarui, selain itu versi yang dipatok. */
+  pinnedVersion: string | null;
+  pinnedForce: boolean;
+  agentUpdateId: string | null;
+  agentUpdateState: string | null;
+  agentUpdateFrom: string | null;
+  agentUpdateTarget: string | null;
+  agentUpdateError: string | null;
+  agentUpdateMessage: string | null;
+  agentUpdateReportedAt: string | null;
 };
 
 export type Trigger = {
@@ -575,6 +606,14 @@ export type Trigger = {
   /** Kalender hari non-kerja (V16); null = tanpa kalender. */
   calendarId?: string | null;
   calendarName?: string | null;
+  /** Sesi sesudah job (V23): Logoff, KeepLoggedIn, atau null = ikut setelan robot. */
+  sessionPolicy?: string | null;
+  /** Pemicu antrean (type "Queue", V25): antrean dan aturannya; null untuk pemicu waktu. */
+  queueName?: string | null;
+  minNumberOfItems?: number | null;
+  itemsActivationThreshold?: number | null;
+  maxNumberOfPendingAndRunningJobsAllowed?: number | null;
+  checkIntervalSeconds?: number | null;
 };
 
 /** Kalender hari non-kerja (V16), seperti Non-Working Days di UiPath. */
@@ -682,6 +721,8 @@ export type LogLine = {
   loggedAt: string;
   /** Pemicu jalannya (V14); null untuk baris Orchestrator yang tidak menyebut pekerjaan. */
   trigger?: PemicuJalan | null;
+  /** Field log dari robot (V22), mis. logF_TransactionStatus; null untuk baris tanpa field. */
+  fields?: Record<string, string> | null;
 };
 
 /**
@@ -705,6 +746,10 @@ export type SaringanLog = {
   q?: string;
   /** Pemicu jalan (V14). */
   trigger?: PemicuJalan | "";
+  /** Field log (V22): baris yang membawa field ini... */
+  field?: string;
+  /** ...dengan nilai persis ini; kosong = asal field-nya ada. */
+  fieldValue?: string;
 };
 
 /**
@@ -727,6 +772,8 @@ function parameterLog(p?: SaringanLog & { limit?: number }) {
     to: p?.to || undefined,
     q: p?.q?.trim() || undefined,
     trigger: p?.trigger || undefined,
+    field: p?.field?.trim() || undefined,
+    fieldValue: p?.field?.trim() ? p?.fieldValue?.trim() || undefined : undefined,
   };
 }
 
@@ -1129,6 +1176,8 @@ export const OpenOrchestratorApi = {
     priority?: string;
     /** Berapa kali prosesnya dijalankan, 1–100. */
     count?: number;
+    /** Sesi sesudah job (V23): Logoff atau KeepLoggedIn; kosong = ikut setelan robot. */
+    sessionPolicy?: string;
     inputJson?: string;
     source?: string;
   }) => post<{ ok: boolean; id: string; ids: string[] }>("/api/jobs", body),
@@ -1241,6 +1290,24 @@ export const OpenOrchestratorApi = {
       })
       .then((r) => r.data);
   },
+  agentUpdates: () =>
+    get<{ target: { version?: string | null; force?: boolean }; versions: AgentUpdateVersion[]; machines: AgentUpdateMachine[] }>(
+      "/api/agent-updates",
+    ),
+  /** Badannya isi .exe apa adanya (bukan multipart), supaya ratusan MB bisa dialirkan. */
+  uploadAgentUpdate: (file: File, version: string, releaseNotes: string, opsi?: { onProgress?: (bagian: number) => void }) =>
+    api
+      .post<{ ok: boolean; version: string; sizeBytes: number; sha256: string }>("/api/agent-updates", file, {
+        params: { version, fileName: file.name, releaseNotes: releaseNotes || undefined },
+        headers: { "Content-Type": "application/octet-stream" },
+        onUploadProgress: (e) => opsi?.onProgress?.(e.total ? e.loaded / e.total : 0),
+      })
+      .then((r) => r.data),
+  setAgentUpdateTarget: (version: string | null, force: boolean) =>
+    put<{ ok: boolean }>("/api/agent-updates/target", { version, force }),
+  setMachineAgentUpdate: (name: string, version: string | null, force = false) =>
+    put<{ ok: boolean }>(`/api/agent-updates/machines/${seg(name)}`, { version, force }),
+  deleteAgentUpdate: (version: string) => del<{ ok: boolean }>(`/api/agent-updates/${seg(version)}`),
   deleteLibrary: (id: string, version: string) =>
     del<{ ok: boolean }>(`/api/libraries/${seg(id)}/${seg(version)}`),
   libraryUrl: (id: string, version: string) =>
@@ -1261,6 +1328,15 @@ export const OpenOrchestratorApi = {
     enabled?: boolean;
     /** Kosong = tanpa kalender. */
     calendarId?: string;
+    /** Inherited (ikut setelan robot), Logoff, atau KeepLoggedIn. */
+    sessionPolicy?: string;
+    /** "Queue" untuk pemicu antrean (V25); kosong = menurut cron/selang. */
+    type?: string;
+    queueName?: string;
+    minNumberOfItems?: number;
+    itemsActivationThreshold?: number;
+    maxNumberOfPendingAndRunningJobsAllowed?: number;
+    checkIntervalSeconds?: number;
   }) => post<{ ok: boolean; nextRunAt: string }>("/api/triggers", body),
   toggleTrigger: (name: string, folderId: string) =>
     api

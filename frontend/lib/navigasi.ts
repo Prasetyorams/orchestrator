@@ -75,6 +75,7 @@ export const SUBTAB: Record<string, SubTab[]> = {
     { label: "Robot", href: "/tenant/robots", izin: "robots.read" },
     { label: "Mesin", href: "/tenant/robots/machines", izin: "machines.read" },
     { label: "Lingkungan", href: "/tenant/robots/environments", izin: "environments.read" },
+    { label: "Pembaruan Agent", href: "/tenant/robots/updates", izin: "machines.read" },
   ],
   // Seperti Settings di Orchestrator, dengan Non-Working Days sebagai tabnya (V16).
   tenantSetelan: [
@@ -106,8 +107,7 @@ export const TAB_FOLDER: Tab[] = [
     izin: izinSub(SUBTAB.monitoring),
     sub: SUBTAB.monitoring,
   },
-  // NONAKTIF-SEMENTARA (antrean): buka komentar untuk menampilkan lagi.
-  // { label: "Queues", href: "/queues", ikon: CopyPlus, awalan: "/queues", izin: ["queues.read"] },
+  { label: "Queues", href: "/queues", ikon: CopyPlus, awalan: "/queues", izin: ["queues.read"] },
   { label: "Assets", href: "/assets", ikon: AppWindow, awalan: "/assets", izin: ["assets.read"] },
   // NONAKTIF-SEMENTARA (ember): buka komentar untuk menampilkan lagi.
   // { label: "Ember Penyimpanan", href: "/buckets", ikon: List, awalan: "/buckets", izin: ["buckets.read"] },

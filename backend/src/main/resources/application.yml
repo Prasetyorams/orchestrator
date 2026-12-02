@@ -78,6 +78,12 @@ openorchestrator:
     # Selang pemeriksaan pemicu dan pekerjaan terputus.
     interval: 30s
 
+  agent-updates:
+    # Pemasang Robot Agent per versi (V26). Di Docker dipasang dari folder
+    # agent-updates di folder data; di Windows Server diisi oo (data/agent-updates).
+    dir: ${OPENORCHESTRATOR_UPDATES_DIR:/data/agent-updates}
+    max-size: 1GB
+
   limits:
     # Isi paket lewat JSON dikirim sebagai base64: 64 MB menjadi sekitar 85 MB
     # teks yang harus muat di memori sekaligus. Unggahan biner (multipart)

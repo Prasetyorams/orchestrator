@@ -84,13 +84,20 @@ export function DaftarLibrary({ cari, bolehHapus = false }: { cari: string; bole
             {
               judul: "Id",
               sel: (r) => (
-                <button
-                  type="button"
-                  onClick={() => setDibuka(r.name)}
-                  className="font-medium text-ink hover:text-brand hover:underline"
-                >
-                  {r.name}
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setDibuka(r.name)}
+                    className="font-medium text-ink hover:text-brand hover:underline"
+                  >
+                    {r.name}
+                  </button>
+                  {r.terbaru.kind === "Activity" ? (
+                    <span className="ml-2 whitespace-nowrap rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] text-muted">
+                      {t("Paket activity")}
+                    </span>
+                  ) : null}
+                </>
               ),
               urut: (r) => r.name.toLowerCase(),
             },

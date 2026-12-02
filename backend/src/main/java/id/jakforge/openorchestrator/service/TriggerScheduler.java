@@ -30,6 +30,7 @@ public class TriggerScheduler {
 
     private final TriggerFiringService triggerFiringService;
     private final JobService jobService;
+    private final QueueTriggerService queueTriggerService;
 
     /**
      * initialDelay memberi basis data dan Flyway waktu untuk selesai sebelum
@@ -63,6 +64,32 @@ public class TriggerScheduler {
                 triggerFiringService.fireIfDue(triggerId);
             } catch (Exception e) {
                 log.error("Penjadwal gagal saat menjalankan pemicu {}.", triggerId, e);
+            }
+        }
+    }
+
+    /**
+     * Pemicu antrean (V25) yang selang pemeriksaannya sudah lewat. Lebih rapat
+     * dari putaran pemicu waktu: selangnya boleh sependek 5 detik, dan yang
+     * tidak jatuh tempo hanya satu kueri berindeks.
+     */
+    @Scheduled(initialDelayString = "${openorchestrator.scheduler.initial-delay}",
+            fixedDelayString = "${openorchestrator.scheduler.queue-trigger-interval:5s}")
+    public void checkQueueTriggers() {
+        List<UUID> triggerIds;
+
+        try {
+            triggerIds = queueTriggerService.findTriggersToCheck();
+        } catch (Exception e) {
+            log.error("Penjadwal gagal saat memeriksa pemicu antrean.", e);
+            return;
+        }
+
+        for (UUID triggerId : triggerIds) {
+            try {
+                queueTriggerService.evaluate(triggerId);
+            } catch (Exception e) {
+                log.error("Penjadwal gagal saat menilai pemicu antrean {}.", triggerId, e);
             }
         }
     }

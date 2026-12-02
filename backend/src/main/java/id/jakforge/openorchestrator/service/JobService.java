@@ -151,6 +151,8 @@ public class JobService {
                     "Tipe runtime tidak dikenal: '" + request.runtimeType() + "'. Pilih Production, Testing, atau Development."));
         }
 
+        String sessionPolicy = SessionPolicies.storedOverride(request.sessionPolicy());
+
         String priority = JobPriorities.parse(request.priority() == null ? JobPriorities.INHERITED : request.priority())
                 .orElseThrow(() -> ApiException.badRequest("Prioritas tidak dikenal: '" + request.priority()
                         + "'. Pilih Low, Normal, High, atau Inherited."));
@@ -195,7 +197,7 @@ public class JobService {
 
             jobRepository.insert(new JobRepository.NewJob(jobId, tenantId, folder, request.processName(),
                     request.robotName(), request.machineName(), runtimeType, request.source(), priority, info,
-                    request.inputJson(), null));
+                    request.inputJson(), null, sessionPolicy));
 
             logRepository.insertSystemEntry(tenantId,
                     "Pekerjaan dijadwalkan untuk " + request.processName() + ".", request.processName(), jobId);
@@ -244,7 +246,7 @@ public class JobService {
 
         return new CreateJobRequest(processName, request.robotName(), machineName, request.source(),
                 request.priority(), request.inputJson(), folderId, request.runtimeType(), request.count(),
-                request.countMalformed(), null, null);
+                request.countMalformed(), null, null, request.sessionPolicy());
     }
 
     /**
@@ -303,7 +305,7 @@ public class JobService {
                 targetRobot, targetMachine,
                 (String) job.get("runtimeType"), RESTART_SOURCE, (String) job.get("priority"),
                 "Dijalankan ulang dari pekerjaan " + jobId + ". Menunggu robot yang tersedia.",
-                (String) job.get("inputJson"), jobId));
+                (String) job.get("inputJson"), jobId, (String) job.get("sessionPolicy")));
 
         logRepository.insertSystemEntry(tenantId, "Pekerjaan dijalankan ulang dari " + jobId + ".", processName,
                 newJobId);

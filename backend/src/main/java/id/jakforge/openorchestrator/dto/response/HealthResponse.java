@@ -33,13 +33,17 @@ public record HealthResponse(String product, String status, String time, int con
             "heartbeat.busyLocal", // V14: denyut v1/v2 boleh menyebut busyLocal; robot itu tidak diberi job
             "logs.trigger",        // V14: POST /api/logs menerima trigger per baris (manual, local-schedule)
             "packages.versionConflict", // POST /api/packages menolak versi yang sudah ada: 409 PACKAGE_VERSION_EXISTS
-            // NONAKTIF-SEMENTARA (antrean): API /api/queues dimatikan, jadi kemampuannya tidak diumumkan.
-            // "queues.jobRelease",   // V15: butir yang diambil Executor dilepas saat job-nya FAULTED/STOPPED; hasil untuk butir yang tak lagi IN_PROGRESS ditolak 409
+            "queues.jobRelease",   // V15: butir yang diambil Executor dilepas saat job-nya FAULTED/STOPPED; hasil untuk butir yang tak lagi IN_PROGRESS ditolak 409
             "packages.upload.binary", // POST /api/packages menerima multipart/form-data (bagian file + medan yang sama)
             "triggers.calendar",  // V16: pemicu bisa memakai kalender hari non-kerja; /api/agent/triggers membawa nonWorkingDays
             "packages.manualUpload", // V17: POST /api/packages/upload (dasbor); daftar paket membawa source (STUDIO/MANUAL_UPLOAD); hapus versi yang dipakai 409 PACKAGE_IN_USE
             "libraries.feed",      // V20: /api/libraries (unggah .nupkg library, daftar, unduh, hapus); klaim job membawa libraries[]; GET /api/agent/libraries/{id}/{version}/content
-            "agent.ws");           // GET /api/agent/ws: WebSocket per mesin, petunjuk jobAvailable/command/settingsChanged; polling tetap jadi cadangan
+            "agent.ws",            // GET /api/agent/ws: WebSocket per mesin, petunjuk jobAvailable/command/settingsChanged; polling tetap jadi cadangan
+            "logs.fields",         // V22: baris POST /api/agent/logs boleh membawa fields (nama → teks); disimpan, tampil, dan bisa disaring di Catatan
+            "jobs.sessionPolicy",  // V23: sessionPolicy per pemicu dan per job (POST /api/jobs, /api/triggers); klaim mengirim yang berlaku
+            "agent.activityFeed",  // V24: feed library juga menyimpan paket activity; agent mengunduh dependensi job-nya lewat /api/agent/libraries/... atau /api/agent/activities/...
+            "triggers.queue",      // V25: pemicu jenis Queue (queueName, minNumberOfItems, itemsActivationThreshold, maxNumberOfPendingAndRunningJobsAllowed, checkIntervalSeconds); klaim membawa triggerType dan queueName
+            "agent.autoUpdate");   // V26: denyut membawa agentUpdate; GET /api/agent/updates/{version}/content; POST /api/agent/update-status
 
     static final List<Integer> API_VERSIONS = List.of(1, 2);
 

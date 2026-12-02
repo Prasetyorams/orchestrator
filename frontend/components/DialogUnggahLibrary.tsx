@@ -36,7 +36,7 @@ export function DialogUnggahLibrary({ onTutup, onSelesai }: { onTutup: () => voi
 
     if (!POLA_LIBRARY.test(f.name)) {
       setBerkas(null);
-      setGalat(t("{0} bukan library. Pilih berkas .nupkg hasil Terbitkan proyek Library.", f.name));
+      setGalat(t("{0} bukan .nupkg. Pilih library OpenStudio atau paket activity (.nupkg).", f.name));
       return;
     }
     setBerkas(f);
@@ -95,6 +95,7 @@ export function DialogUnggahLibrary({ onTutup, onSelesai }: { onTutup: () => voi
           <li>{t(".nupkg hasil Terbitkan proyek Library di OpenStudio (tag OpenStudio Library, satu lib/net45/<Id>.dll).")}</li>
           <li>{t("Id dan versi dibaca dari .nuspec-nya; versi yang sudah ada ditolak.")}</li>
           <li>{t("Robot memasang library ini sendiri sebelum menjalankan proses yang memakainya.")}</li>
+          <li>{t("Paket activity (.nupkg dengan DLL di lib/net4x/, mis. OpenStudio.Excel.Activities): Robot Agent mengunduhnya sendiri bila proses membutuhkannya dan mesinnya belum punya.")}</li>
         </ul>
       </div>
 
@@ -130,6 +131,7 @@ function HasilUnggah({ hasil }: { hasil: UploadLibraryResult }) {
         <li>
           {t("DLL")}: <span className="text-ink">{hasil.assemblyFile}</span> · {ukuranBerkas(hasil.sizeBytes)}
         </li>
+        {hasil.kind === "Activity" ? <li>{t("Jenis: paket activity")}</li> : null}
         {dependensi.length ? <li>{t("Dependensi: {0}", dependensi.join(", "))}</li> : null}
         <li className="break-all">SHA-256: {hasil.sha256}</li>
       </ul>

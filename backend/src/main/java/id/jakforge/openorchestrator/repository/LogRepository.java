@@ -40,14 +40,16 @@ public class LogRepository {
      * @param to           batas atas waktu, tidak termasuk
      * @param text         potongan teks yang harus ada di pesan, tanpa membedakan huruf besar
      * @param trigger      pemicu jalan, bentuk baku ({@code RunTriggers}); null = semua
+     * @param fieldName    field log (V22) yang harus ada di baris; null = tidak disaring
+     * @param fieldValue   nilai field itu, persis; null = asal field-nya ada
      */
     public record Filter(Collection<String> levels, String robotName, String processName, UUID jobId, UUID folderId,
                          String machineName, String hostIdentity, Instant from, Instant to, String text,
-                         String trigger) {
+                         String trigger, String fieldName, String fieldValue) {
 
         /** Hanya tempat dan waktu — cakupan daftar pilihan saringan. */
         public Filter scope() {
-            return new Filter(null, null, null, jobId, folderId, null, null, from, to, null, null);
+            return new Filter(null, null, null, jobId, folderId, null, null, from, to, null, null, null, null);
         }
     }
 
@@ -65,7 +67,7 @@ public class LogRepository {
 
         return database.queryRows("""
                 SELECT id, level, message, robot_name, machine_name, host_identity, process_name, job_id, logged_at,
-                       run_trigger AS "trigger"
+                       run_trigger AS "trigger", fields::text AS fields
                   FROM logs
                  WHERE %s
                  ORDER BY id DESC
@@ -77,7 +79,7 @@ public class LogRepository {
     public List<Map<String, Object>> search(UUID tenantId, Collection<String> levels, String robotName,
                                             String processName, UUID jobId, UUID folderId, int limit) {
         return search(tenantId, new Filter(levels, robotName, processName, jobId, folderId, null, null, null, null,
-                null, null), limit);
+                null, null, null, null), limit);
     }
 
     /**
@@ -185,6 +187,19 @@ public class LogRepository {
             args.add(filter.trigger());
         }
 
+        // Tanpa nilai: baris yang membawa field itu, apa pun isinya. Dengan
+        // nilai: persis, lewat @> supaya indeks ix_logs_fields terpakai.
+        if (filter.fieldName() != null) {
+            if (filter.fieldValue() == null) {
+                conditions.add("fields ->> ? IS NOT NULL");
+                args.add(filter.fieldName());
+            } else {
+                conditions.add("fields @> jsonb_build_object(?::text, ?::text)");
+                args.add(filter.fieldName());
+                args.add(filter.fieldValue());
+            }
+        }
+
         if (filter.from() != null) {
             conditions.add("logged_at >= ?");
             args.add(OffsetDateTime.ofInstant(filter.from(), ZoneOffset.UTC));
@@ -257,14 +272,14 @@ public class LogRepository {
      */
     public int insertAgentLine(UUID tenantId, LogLevel level, String message, String robotName, String machineName,
                                String processName, UUID jobId, String loggedAt, Long seq, String source,
-                               Integer sessionId) {
+                               Integer sessionId, String fieldsJson) {
         return database.update("""
                 INSERT INTO logs (tenant_id, level, message, robot_name, machine_name, process_name, job_id,
-                                  logged_at, seq, source, session_id)
-                VALUES (?, ?, ?, ?, ?, ?, ?, COALESCE(?::timestamptz, now()), ?, ?, ?)
+                                  logged_at, seq, source, session_id, fields)
+                VALUES (?, ?, ?, ?, ?, ?, ?, COALESCE(?::timestamptz, now()), ?, ?, ?, ?::jsonb)
                 ON CONFLICT (job_id, seq) WHERE job_id IS NOT NULL AND seq IS NOT NULL DO NOTHING
                 """, tenantId, level.name(), message, robotName, machineName, processName, jobId, loggedAt, seq,
-                source, sessionId);
+                source, sessionId, fieldsJson);
     }
 
     /** Baris dari Orchestrator sendiri untuk sebuah job, dengan tingkat tertentu. */

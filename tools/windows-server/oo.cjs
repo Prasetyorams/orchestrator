@@ -161,6 +161,13 @@ function siapkanEnv() {
     info("  ada      data\\backend.env — dipakai apa adanya");
   }
 
+  // Pemasang Robot Agent untuk pembaruan otomatis (V26): berkas di folder data,
+  // bukan di basis data. backend.env lama belum menyebutnya.
+  if (!bacaEnv(BACKEND_ENV).OPENORCHESTRATOR_UPDATES_DIR) {
+    ubahEnv(BACKEND_ENV, "OPENORCHESTRATOR_UPDATES_DIR", garisMiring(path.join(DATA, "agent-updates")));
+    info("  diisi    OPENORCHESTRATOR_UPDATES_DIR=data\\agent-updates (pemasang Robot Agent)");
+  }
+
   const be = bacaEnv(BACKEND_ENV);
   if (!fs.existsSync(DASBOR_ENV)) {
     const isi = [

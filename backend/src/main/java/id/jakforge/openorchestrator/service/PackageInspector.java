@@ -358,7 +358,8 @@ final class PackageInspector {
                 .map(d -> d.getKey() + (d.getValue().isBlank() ? "" : " " + d.getValue())).toList();
         if (!activities.isEmpty()) {
             warnings.add("Paket ini membutuhkan activity: " + String.join(", ", activities)
-                    + ". Robot tidak memasangnya otomatis; pastikan sudah ada di mesin robot.");
+                    + ". Pastikan sudah ada di mesin robot, atau unggah paketnya ke Tenant › Library supaya Robot Agent"
+                    + " mengunduhnya sendiri.");
         }
         if (!unknownAssemblies.isEmpty()) {
             warnings.add("Workflow merujuk pustaka yang bukan bawaan OpenStudio: "

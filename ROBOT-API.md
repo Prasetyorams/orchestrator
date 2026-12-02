@@ -462,6 +462,10 @@ baru.
 `runtimeType` (V9) = tipe runtime yang dipakai job ini di mesin ini; informasi saja, agent
 tidak perlu berbuat apa-apa dengannya.
 
+`sessionPolicy` = kebijakan sesi yang **berlaku** untuk job ini, selalu `Logoff` atau
+`KeepLoggedIn`. Sejak V23 urutannya: pilihan Start Job atau pemicu, lalu bawaan robot, lalu
+`Logoff`. Lihat "Kebijakan sesi per pemicu dan per Start Job" di Bagian 4.
+
 Percobaan ulang yang baru dibuat tidak diambil robot yang baru gagal selama **60 detik** —
 robot lain didahulukan; sesudah itu siapa pun boleh.
 
@@ -563,6 +567,9 @@ argumen atau variabel lingkungan). Dipakai activities untuk endpoint v1 atas nam
 - `(jobId, seq)` yang sudah ada dilewati (kiriman ulang). Baris robot/job mesin lain, `DEBUG`,
   dan `TRACE` dilewati. Maks **500 baris** (`413` kalau lebih), 8 KB per pesan.
 - JWT dan machine key di pesan **disensor** Orchestrator — jaring pengaman, bukan izin.
+- Opsional `fields` (V22, kemampuan `logs.fields`): objek datar nama → teks dari Add/Remove Log Fields.
+  Disimpan per baris, tampil dan bisa disaring di halaman Catatan, dan ikut ekspor CSV. Lihat
+  "Field log dari robot" di Bagian 4.
 
 ### `POST /api/agent/jobs/{id}/attachments`
 
@@ -1011,6 +1018,9 @@ v1; unggah biner 5 MB byte-per-byte sama dengan unduhannya; 65 MB → 400; JSON 
 Jalankan sekali lagi → butirnya **Ditinggalkan**.
 
 ## Antrean dan ember penyimpanan dinonaktifkan sementara (14 Okt 2026)
+
+> **Des 2026:** **antrean aktif lagi** untuk Queue Trigger (issue #17). Lihat "Pemicu antrean"
+> di bawah. **Ember penyimpanan tetap nonaktif** (No. 44).
 
 Keputusan tim Orchestrator: fitur **Queues** dan **Storage Buckets** disembunyikan dan API-nya
 dimatikan dulu, sampai dipakai lagi. Sudah di-deploy (produksi, migrasi V15 ikut terpasang).
@@ -1568,6 +1578,291 @@ dan tidak ada untuk mesin lain), `command` untuk Stop/Kill/Pause/Resume, `settin
 | key diganti → sambungan ditutup | ≤ ±2 dtk |
 
 **Belum** diuji dengan Robot Agent sungguhan, dan belum di jaringan bank.
+
+## Ringkasan tindak lanjut catatan tim robot (per 2 Des 2026)
+
+| Catatan tim robot | Yang dibuat | Migrasi | Bagian di bawah |
+|---|---|---|---|
+| PR #15 `CATATAN-LOG-FIELDS.md` | `fields` log disimpan, tampil, disaring, diekspor | V22 | Field log dari robot |
+| Issue #18 (No. 21) | `sessionPolicy` per pemicu dan Start Job | V23 | Kebijakan sesi per pemicu dan per Start Job |
+| Issue #16 bag. 2 (No. 35) | paket activity di feed library, unduh oleh agent | V24 | Paket activity di feed library |
+| Issue #16 komentar | `OPENORCHESTRATOR_AGENT_MIN_VERSION` aman untuk 1.0.0 | — | Versi Robot Agent 1.0.0 |
+| Issue #17 (No. 39) + #16 bag. 3 | antrean aktif lagi, Queue Trigger; ember tetap disembunyikan | V25 | Pemicu antrean / Queue Trigger |
+| Issue #16 bag. 1 (No. 37) | pembaruan otomatis Robot Agent | V26 | Pembaruan otomatis Robot Agent |
+
+**Semuanya sudah di-deploy** (2 Des 2026, migrasi V22–V26).
+
+Kemampuan baru di `/api/health`: `logs.fields`, `jobs.sessionPolicy`, `agent.activityFeed`,
+`triggers.queue`, `queues.jobRelease` (kembali), dan `agent.autoUpdate`. Semuanya tambahan; agent
+lama tetap jalan.
+
+**Yang kami tunggu dari sisi Anda:**
+1. Uji gabungan di staging: `fields` REFramework, `sessionPolicy`, dependensi activity dari feed,
+   Queue Trigger, dan pembaruan otomatis, bersama Time Trigger. Kabari jadwalnya.
+2. Kode `AgentAutoUpdater` belum ada di repo Studio yang bisa kami baca. Kalau nama medan atau
+   endpoint di sini perlu disesuaikan, mohon kabari.
+3. Info proxy di jaringan bank (dari catatan 2 Nov) masih kami tunggu.
+
+## Field log dari robot (Des 2026, V22)
+
+Jawaban `CATATAN-LOG-FIELDS.md` (PR #15). Keempat usulan dibuat.
+
+- **Simpan:** kolom baru `logs.fields jsonb` (migrasi V22), diisi dari `fields` di
+  `POST /api/agent/logs`. Kemampuan `logs.fields` diumumkan di `/api/health`.
+- **Batas dan sensor:**
+  - `fields` yang bukan objek diabaikan; barisnya tetap disimpan.
+  - Hanya nilai **teks** yang diambil. Nama kosong atau lebih dari 100 karakter dilewati, dan
+    spasi di tepi nama dibuang.
+  - Paling banyak **50 field** per baris; sisanya dibuang.
+  - Nilai dipotong **1 KB**, dan JWT/machine key disensor seperti pesan.
+  - Nilai kosong `""` tetap disimpan.
+- **Urutan:** JSONB tidak menyimpan urutan kiriman. Dasbor dan ekspor menampilkan field menurut
+  nama (tanpa membedakan huruf besar).
+- **Tampil:** di halaman Catatan, field tampil sebagai label kecil di bawah pesan (yang kosong tidak
+  ditampilkan). Mengeklik label menyaring dengan field dan nilai itu.
+- **Saring:** pil saringan **Field log** (nama dengan usulan `logF_*` REFramework, dan nilai).
+  Lewat API: `GET /api/logs?field=logF_TransactionStatus&fieldValue=BusinessException`; tanpa
+  `fieldValue` = baris yang membawa field itu. Nilai dicocokkan persis, dengan indeks GIN.
+- **Ekspor:** `GET /api/logs/export` punya kolom **Field** berisi `nama=nilai; nama=nilai`.
+
+Diuji di sisi Orchestrator:
+- 420 uji unit;
+- E2E 18 pemeriksaan melawan backend dan PostgreSQL uji: baris REFramework (Success,
+  BusinessException), field aneh (angka, nama kosong, objek bersarang, machine key), `fields` bukan
+  objek, saringan dengan dan tanpa nilai, indeks terpakai, ekspor, dan kiriman ulang `seq` yang sama.
+
+**Belum** diuji dengan job REFramework sungguhan dari Robot Agent; tawaran uji di VM dari PR #15
+kami terima.
+
+## Kebijakan sesi per pemicu dan per Start Job (Des 2026, V23)
+
+Jawaban issue #18 (No. 21). Usulan a–f dibuat.
+
+- **Migrasi V23:** kolom `session_policy` di `triggers` dan `jobs`, boleh NULL. Nilai yang
+  disimpan hanya `Logoff` atau `KeepLoggedIn`; NULL berarti ikut robot (`Inherited`).
+- **API:** medan `sessionPolicy` di tiga tempat:
+  - `POST /api/jobs`: Start Job di dasbor dan activity Start Job Open Studio;
+  - `POST /api/triggers`;
+  - `GET /api/triggers` dan `GET /api/agent/triggers`.
+- **Nilai yang diterima:** `Inherited`, `Logoff`, `KeepLoggedIn`, tanpa membedakan huruf besar.
+  Kosong sama dengan `Inherited`. Selain itu ditolak `400`: "Kebijakan sesi tidak dikenal: 'X'.
+  Pilih Inherited, Logoff, atau KeepLoggedIn." Di jawaban GET, `Inherited` muncul sebagai `null`.
+- **Pewarisan:**
+  - job dari pemicu menyalin kebijakan pemicunya saat dibuat;
+  - **Jalankan Ulang** dan **percobaan ulang otomatis** menyalin kebijakan job lamanya.
+- **Klaim:** `sessionPolicy` di jawaban klaim kini yang **berlaku**: job, lalu robot, lalu
+  `Logoff`. Isinya tetap salah satu dari dua nilai, tidak pernah `Inherited` atau `null`.
+- **Dasbor:** pilihan **Sesi sesudah job** di Start Job dan di formulir pemicu, dengan tiga pilihan:
+  Ikuti setelan robot, Log off sesi buatan robot sesudah job, dan Biarkan sesi tetap login.
+- **Kemampuan:** `jobs.sessionPolicy` di `/api/health`.
+
+Penjaga di sisi robot (sesi konsol atau ambil-alih tidak pernah di-log off; tunggu job terakhir di
+akun yang sama) tetap milik Robot Agent. Orchestrator hanya menyampaikan pilihannya.
+
+Diuji di sisi Orchestrator:
+- 422 uji unit;
+- E2E 19 pemeriksaan melawan backend dan PostgreSQL uji:
+  - Start Job dengan `KeepLoggedIn`, `Logoff`, `Inherited`, dan tanpa medan, terhadap bawaan
+    robot `Logoff` dan `KeepLoggedIn`;
+  - Jalankan Ulang;
+  - nilai tak dikenal (job dan pemicu);
+  - pemicu tersimpan dan terbaca di kedua GET;
+  - job hasil pemicu yang menembak, dan klaimnya.
+
+**Belum** diuji dengan Robot Agent sungguhan.
+
+## Paket activity di feed library (Des 2026, V24)
+
+Jawaban issue #16 bagian 2 (No. 35). Usulan 1 dan 2 dibuat, memakai feed yang sudah ada.
+
+**Unggah.** Tenant › Library › Unggah Library kini juga menerima **paket activity**: .nupkg
+tanpa tag `OpenStudio Library`, dengan satu DLL atau lebih langsung di `lib/net4x/` (net45,
+net462, net48, …), semuanya berkas PE. Contohnya `OpenStudio.Excel.Activities.2.0.0.nupkg`.
+- Izinnya sama dengan library (`packages.*`), begitu juga versi ganda (`409`) dan hapus versi
+  yang sedang dipakai job (`409`).
+- Paket tanpa DLL di `lib/net4x/` ditolak `400 LIBRARY_ASSEMBLY`.
+- Paket proses (ada .xaml) tetap diarahkan ke Unggah Paket.
+- Daftar dan jawaban unggah membawa `kind`: `Library` atau `Activity` (migrasi V24).
+
+**Saat klaim.** Dependensi project.json yang Id-nya ada di feed sebagai paket activity
+diselesaikan dengan aturan versi yang sama dengan library (batas bawah inklusif, persis), lalu:
+- **tidak** ikut `libraries[]` di jawaban klaim, karena isi `libraries[]` ditaruh agent di
+  extensions sebagai library;
+- **dicatat** untuk job itu, sehingga mesin yang memegang job-nya boleh mengunduhnya lewat
+  `GET /api/agent/libraries/{id}/{version}/content` (urutan pertama `ActivityDependencyResolver`)
+  atau alamat baru `GET /api/agent/activities/{id}/{version}/content`. Keduanya memakai token
+  agent, dan hanya untuk dependensi job yang sedang dipegang mesin itu; selain itu `403`.
+- Versi activity yang **tidak** ada di feed bukan masalah. Klaim tetap berhasil, karena mesin robot
+  mungkin sudah punya (paket bawaan, cache, atau `packageFeeds`). Library yang tidak ada versinya
+  tetap `LibraryNotFound` seperti V20/V21.
+- Kemampuan `agent.activityFeed` diumumkan di `/api/health`.
+
+Peringatan Unggah Paket untuk activity yang tidak ada di feed kini menyarankan mengunggahnya ke
+Tenant › Library.
+
+Diuji di sisi Orchestrator:
+- 424 uji unit;
+- E2E 18 pemeriksaan melawan backend dan PostgreSQL uji:
+  - unggah paket activity dengan dua DLL, library, dan paket tanpa DLL;
+  - klaim proses yang bergantung pada activity di feed, library, dan activity yang tidak ada;
+  - unduh lewat kedua alamat dengan SHA-256 yang sama;
+  - versi lain dan token pengguna ditolak;
+  - versi activity yang tidak ada tidak menggagalkan klaim.
+
+**Belum** diuji dengan `ActivityDependencyResolver` sungguhan.
+
+## Versi Robot Agent 1.0.0 (komentar issue #16)
+
+`OPENORCHESTRATOR_AGENT_MIN_VERSION` bawaannya `1.0.0` dan **tidak disetel** di `.env` produksi
+kami (sudah dicek), jadi Robot Agent 1.0.0 tidak ditolak `426 AgentTooOld`. Soal `force` untuk
+pindah dari 1.4.57.x ke 1.0.0: lihat "Pembaruan otomatis Robot Agent" di bawah.
+
+## Pemicu antrean / Queue Trigger (Des 2026, V25)
+
+Jawaban issue #17 (No. 39). Bagian 1–5 dibuat.
+
+**Antrean aktif lagi.**
+- `/api/queues/*` kembali (izin `queues.*`, juga untuk token executor: tambah, ambil, dan hasil
+  butir), dan `queues.jobRelease` (V15) diumumkan lagi di `/api/health`.
+- Dasbor: menu **Queues**, kartu dan ringkasan antrean di Beranda, kolom Antrean di Tenant › Folder,
+  dan izin antrean di editor Peran tampil lagi.
+- Ember penyimpanan tetap disembunyikan, sesuai matriks (No. 44).
+
+**Skema (migrasi V25).**
+- Kolom baru di `triggers`: `queue_name`, `min_number_of_items`, `items_activation_threshold`,
+  `max_number_of_pending_and_running_jobs_allowed`, `check_interval_seconds`, `last_checked_at`.
+- Kolom baru di `jobs`: `trigger_id` dan `queue_name`. Job dari pemicu waktu juga kini
+  mencatat `trigger_id`.
+
+**Menyimpan pemicu.** `POST /api/triggers` dengan `type: "Queue"`.
+- Medan dan nama JSON-nya persis seperti di issue. Bawaannya: `minNumberOfItems` 1,
+  `itemsActivationThreshold` 1, `maxNumberOfPendingAndRunningJobsAllowed` 1,
+  `checkIntervalSeconds` 30.
+- Ditolak `400` kalau:
+  - `queueName` kosong, atau antreannya tidak di folder proses;
+  - salah satu angka di bawah 1;
+  - `checkIntervalSeconds` di luar 5–3600.
+- `cron` dan selang diabaikan, dan `next_run_at` tetap `null`, karena pemicu antrean tidak
+  punya jadwal.
+- Kalender, zona waktu, prioritas, robot sasaran, dan `sessionPolicy` (V23) tetap berlaku.
+
+**Rumus.** Sama dengan issue (bagian 3):
+- `newItems` = butir `NEW` di antrean itu;
+- `activeJobs` = job **pemicu itu** yang berstatus PENDING, ASSIGNED, PREPARING_SESSION, RUNNING,
+  STOPPING, atau UNRESPONSIVE;
+- hari ini (zona pemicu) di kalender non-kerja: tidak ada job;
+- pemicu mati, atau prosesnya hilang: tidak ada job.
+
+Antrean kami **tidak punya `deferDate`**, jadi semua butir `NEW` dihitung.
+
+**Kapan dinilai.**
+1. **Sesudah butir masuk** (`POST /api/queues/{name}/items`), setelah transaksinya selesai.
+   Penilaian bersamaan menunggu giliran pada baris pemicunya (`FOR UPDATE`), jadi 100 butir
+   sekaligus tidak membuat job melebihi batas.
+2. **Berkala** tiap `checkIntervalSeconds` (diperiksa tiap 5 detik). Ini menangkap butir yang
+   dilepas kembali menjadi `NEW` (`queues.jobRelease`, percobaan ulang) dan job yang selesai
+   sementara butir masih tersisa. Untuk dua kasus itu tidak ada penilaian seketika.
+
+**Kontrak yang dibaca robot.**
+- `/api/health`: `triggers.queue`.
+- `GET /api/triggers` dan `GET /api/agent/triggers`: `type: "Queue"` beserta kelima medan
+  antrean. `calendarId` dan `sessionPolicy` tetap ada. `nextRunAt` bernilai `null`.
+- Klaim (`POST /api/agent/jobs/claim`): `job.triggerType` (`Queue`, `Time`, atau `null` untuk job
+  tanpa pemicu) dan `job.queueName` (hanya untuk `Queue`). Job pemicu antrean ber-`source`
+  `Trigger`.
+
+**Dasbor.** Formulir pemicu punya pilihan ketiga, **Antrean**, dengan isian:
+- antrean (daftar antrean di folder itu);
+- minimum butir;
+- job tambahan tiap N butir;
+- maksimum job menunggu dan berjalan;
+- periksa ulang tiap N detik.
+
+Kolom Jadwal di daftar pemicu menampilkan `Antrean X (min N, maks M job)`.
+
+Diuji di sisi Orchestrator:
+- 426 uji unit, termasuk kelima contoh rumus di issue;
+- E2E 23 pemeriksaan melawan backend dan PostgreSQL uji:
+  - antrean aktif lagi, dan validasi simpan;
+  - 2 → 0, 3 → 1, 7 → 3, dan 50 → 4 job saat butir ditambahkan satu per satu, tanpa menunggu
+    pemeriksaan berkala;
+  - pemeriksaan berkala membuat 4 job baru setelah job lama selesai;
+  - pemicu dimatikan tidak membuat job, dan setelah dinyalakan lagi tetap tanpa jadwal;
+  - `triggerType` `Queue` dan `Time` di klaim;
+  - kedua GET pemicu.
+
+**Belum** diuji: kalender hari non-kerja pada pemicu antrean (memakai fungsi yang sama dengan
+pemicu waktu), dan uji gabungan dengan Robot Agent/Open Assistant sungguhan. Untuk itu kami ikut
+rencana uji E2E gabungan di komentar issue #16.
+
+## Pembaruan otomatis Robot Agent (Des 2026, V26)
+
+Jawaban issue #16 bagian 1 (No. 37). Butir 1–4 dibuat. Instruksinya dikirim lewat **jawaban denyut
+(`agentUpdate`)**, bukan `commands[]`.
+
+**Orchestrator.**
+- **Unggah pemasang:** `POST /api/agent-updates?version=1.1.0&fileName=OpenStudioSetup.exe&releaseNotes=…`.
+  - Badannya isi .exe apa adanya (`application/octet-stream`), bukan multipart, supaya ratusan MB
+    dialirkan langsung ke berkas.
+  - Server menghitung `sha256` dan `sizeBytes`, dan menolak `400` berkas yang bukan PE ("MZ"),
+    versi yang tidak sah, atau berkas kosong. Batasnya 1 GB.
+  - Versi yang sudah ada ditolak `409 AGENT_UPDATE_VERSION_EXISTS`.
+  - Isinya disimpan sebagai berkas di folder pembaruan (Docker: `<folder data>agent-updates`;
+    Windows Server: `dataagent-updates`), **bukan** di basis data.
+- **Sasaran:**
+  - `PUT /api/agent-updates/target {version, force}` untuk seluruh penyewa (`version: null` =
+    tidak ada pembaruan);
+  - `PUT /api/agent-updates/machines/{name} {version, force}` per mesin: `null` = ikut penyewa,
+    `"none"` = jangan diperbarui, atau versi yang dipatok.
+  - Izinnya `machines.read`/`machines.update`.
+  - Versi yang masih jadi sasaran tidak bisa dihapus (`409`).
+- **Dasbor:** Tenant › Robot › **Pembaruan Agent**: unggah pemasang, versi sasaran (dengan "Paksa"),
+  dan per mesin versi agent, patokan, serta laporan terakhir.
+- **Kemampuan:** `agent.autoUpdate` di `/api/health`.
+
+**Kontrak untuk agent.**
+- **Denyut:** jawaban `POST /api/agent/heartbeat` membawa `agentUpdate` (atau `null`). Bentuknya
+  sama dengan usulan di issue:
+  ```json
+  { "updateId": "upd-1.1.0-3f2a9c1d0b7e", "targetVersion": "1.1.0",
+    "url": "/api/agent/updates/1.1.0/content", "sha256": "<64 hex>", "sizeBytes": 123456789,
+    "force": false, "releaseNotes": "…" }
+  ```
+  - Dikirim selama versi di denyut **lebih rendah** dari sasaran, atau berbeda bila `force`.
+    Mesin `none` dan agent yang sudah di versi sasaran mendapat `null`.
+  - `updateId` tetap untuk satu berkas: versi ditambah 12 hex SHA-256. Penjaga anti-loop
+    (maks 3 kali per paket) di sisi agent tetap berlaku.
+  - **1.4.57.x → 1.0.0:** setel sasaran 1.0.0 dengan **Paksa** (`force: true`). Sesudah itu
+    pembaruan normal 1.0.1, 1.0.2, … tanpa paksa.
+- **Unduh:** `GET /api/agent/updates/{version}/content` dengan token agent.
+  - Hanya versi yang memang jadi sasaran mesin itu; selain itu `403`.
+  - Isinya dialirkan dengan `Content-Length` dan header `X-Content-SHA256`.
+- **Laporan:** `POST /api/agent/update-status` dengan bentuk sama dengan issue
+  (`updateId`, `fromVersion`, `targetVersion`, `state`, `errorCode`, `message`, `reportedAt`).
+  - `state` harus salah satu dari DOWNLOADING, VERIFYING, PENDING_IDLE, INSTALLING, SUCCEEDED,
+    atau FAILED; selain itu `400`.
+  - Laporan terakhir per mesin tampil di dasbor.
+  - FAILED menjadi peringatan Error, dan SUCCEEDED peringatan Info.
+
+Diuji di sisi Orchestrator: E2E 25 pemeriksaan melawan backend dan PostgreSQL uji.
+- Unggah 3 MB dengan SHA-256 dan ukuran yang cocok; versi ganda, bukan .exe, dan versi tak sah
+  ditolak; tidak ada berkas sementara yang tertinggal.
+- `agentUpdate` di denyut untuk:
+  - tanpa sasaran;
+  - 1.0.0 → 1.1.0;
+  - sudah 1.1.0;
+  - 1.4.57.13 tanpa dan dengan `force`;
+  - mesin `none`.
+- Sasaran ke versi yang belum diunggah ditolak.
+- Unduh: isi sama; versi lain dan token pengguna ditolak.
+- Laporan DOWNLOADING dan FAILED (peringatan), state tak dikenal ditolak, dan ringkasan dasbor.
+- Hapus sasaran ditolak `409`; sesudah dilepas, berkasnya ikut terhapus.
+
+**Belum** diuji:
+- dengan `AgentAutoUpdater` sungguhan (kodenya belum ada di repo Studio yang bisa kami baca);
+- pemasang sungguhan ratusan MB lewat dasbor, dan lewat gerbang `oo https`.
+
+Kami siap uji gabungan di staging bersama #17 dan Time Trigger.
 
 ---
 

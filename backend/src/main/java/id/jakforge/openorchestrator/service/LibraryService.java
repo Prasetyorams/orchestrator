@@ -81,6 +81,7 @@ public class LibraryService {
         result.put("version", row.get("version"));
         result.put("description", row.get("description"));
         result.put("authors", row.get("authors"));
+        result.put("kind", row.get("kind"));
         result.put("assemblyFile", row.get("assemblyFile"));
         result.put("dependencies", Dependencies.fromJson(row.get("dependencies")));
         result.put("publishedBy", row.get("publishedBy"));
@@ -141,26 +142,29 @@ public class LibraryService {
                 .map(d -> (d.getKey() + " " + d.getValue()).trim()).toList();
         if (!activities.isEmpty()) {
             warnings.add("Library ini membutuhkan activity: " + String.join(", ", activities)
-                    + ". Robot tidak memasangnya otomatis; pastikan sudah ada di mesin robot.");
+                    + ". Pastikan sudah ada di mesin robot, atau unggah paketnya ke Tenant › Library supaya Robot Agent"
+                    + " mengunduhnya sendiri.");
         }
 
         String sha256 = Hashes.sha256Hex(content);
         try {
             libraryRepository.insert(tenantId, name, version, inspected.description(), inspected.authors(),
                     inspected.assemblyFile(), Dependencies.toJson(inspected.dependencies()), principal.username(),
-                    content, sha256, fileName);
+                    content, sha256, fileName, inspected.kind());
         } catch (DuplicateKeyException e) {
             throw versionExists(name, version);
         }
 
         String publisher = principal.username() == null ? UNKNOWN_PUBLISHER : principal.username();
-        alertRepository.insert(tenantId, Severity.Info, "Library diunggah",
+        boolean activity = LibraryInspector.KIND_ACTIVITY.equals(inspected.kind());
+        alertRepository.insert(tenantId, Severity.Info, activity ? "Paket activity diunggah" : "Library diunggah",
                 name + " " + version + " diunggah oleh " + publisher + ".", ALERT_SOURCE);
-        logRepository.insertSystemEntry(tenantId, "Library " + name + " " + version + " diunggah"
+        logRepository.insertSystemEntry(tenantId, (activity ? "Paket activity " : "Library ") + name + " " + version
+                + " diunggah"
                 + (fileName == null ? "." : " dari berkas " + fileName + "."), null, null);
 
         return new UploadLibraryResponse(true, name, version, inspected.description(), content.length, sha256,
-                inspected.assemblyFile(), inspected.dependencies(), List.copyOf(warnings));
+                inspected.assemblyFile(), inspected.dependencies(), List.copyOf(warnings), inspected.kind());
     }
 
     private static ApiException versionExists(String name, String version) {
@@ -201,7 +205,8 @@ public class LibraryService {
      */
     public FileContent getContentForAgent(OpenOrchestratorPrincipal agent, String name, String version) {
         if (!canAgentDownload(agent, name, version)) {
-            throw ApiException.forbidden("Library ini tidak dipakai job yang sedang dijalankan robot di mesin ini.");
+            throw ApiException.forbidden("Library atau paket activity ini tidak dipakai job yang sedang dijalankan"
+                    + " robot di mesin ini.");
         }
 
         return getContent(agent, name, version);
@@ -309,7 +314,7 @@ public class LibraryService {
         return name -> repository.findVersions(tenantId, name).stream()
                 .map(r -> new LibraryResolver.Available((String) r.get("name"), (String) r.get("version"),
                         (String) r.get("sha256"), ((Number) r.get("sizeBytes")).longValue(),
-                        Dependencies.fromJson(r.get("dependencies"))))
+                        Dependencies.fromJson(r.get("dependencies")), (String) r.get("kind")))
                 .toList();
     }
 }

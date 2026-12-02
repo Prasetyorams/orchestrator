@@ -63,6 +63,9 @@ services:
       # AD_TRUST_STORE=/data/ad/ca.pem. FOLDER yang dipasang, bukan berkasnya: folder
       # yang belum ada dibuat kosong oleh Docker dan tidak mengganggu apa pun.
       - ${OPENORCHESTRATOR_DATA:-${LOCALAPPDATA}/JakForge/ForgeHub}/ad:/data/ad:ro
+      # Pemasang Robot Agent untuk pembaruan otomatis (V26), per versi: berkas,
+      # bukan isi basis data — ratusan MB per versi tidak ikut setiap cadangan.
+      - ${OPENORCHESTRATOR_DATA:-${LOCALAPPDATA}/JakForge/ForgeHub}/agent-updates:/data/agent-updates
     ports:
       - "8080:8080"
     healthcheck:
