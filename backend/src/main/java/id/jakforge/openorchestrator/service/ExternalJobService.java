@@ -73,6 +73,7 @@ public class ExternalJobService {
     private final PackageRepository packageRepository;
     private final LogRepository logRepository;
     private final RateLimiter rateLimiter;
+    private final StartJobOptionsService startJobOptionsService;
 
     /** Argumen titik masuk per versi paket; isi versi paket tidak pernah berubah. */
     private final Map<String, List<ProcessArguments.Argument>> argumentCache = new ConcurrentHashMap<>();
@@ -138,8 +139,13 @@ public class ExternalJobService {
             throw ApiException.badRequest("Idempotency-Key paling panjang 100 karakter: huruf, angka, . _ : -.")
                     .withCode("InvalidIdempotencyKey");
         }
-        String requestHash = Hashes.sha256Hex(toJson(Map.of("processId", processId.toString(),
-                "inputArguments", input)).getBytes(StandardCharsets.UTF_8));
+        Target target = Target.of(body);
+
+        // Sasaran ikut dicap hanya kalau dikirim: permintaan tanpa robot/mesin
+        // tetap punya cap yang sama dengan sebelum medan ini ada.
+        Map<String, Object> hashed = new TreeMap<>(Map.of("processId", processId.toString(), "inputArguments", input));
+        hashed.putAll(target.fields());
+        String requestHash = Hashes.sha256Hex(toJson(hashed).getBytes(StandardCharsets.UTF_8));
 
         if (key != null) {
             repository.lockIdempotencyKey(app.appId(), key);
@@ -168,14 +174,38 @@ public class ExternalJobService {
 
         // Tanpa robot unattended yang bisa mengambilnya, job hanya akan menunggu
         // selamanya — ditolak sekarang, tidak pernah dialihkan ke robot attended.
-        if (!repository.hasUnattendedTarget(folderId)) {
+        List<Map<String, Object>> targets = repository.findUnattendedTargets(folderId);
+        if (targets.isEmpty()) {
             throw ApiException.conflict("Belum ada robot Unattended (Robot Agent) yang ditugaskan ke folder proses ini"
                     + " dengan mesin terdaftar dan aktif di folder itu.").withCode("NoUnattendedRobot");
         }
 
         OpenOrchestratorPrincipal principal = OpenOrchestratorPrincipal.externalApp(app.appId(), app.tenantId(), app.name());
-        JobsCreatedResponse created = jobService.create(principal, new CreateJobRequest(null, null, null, JOB_SOURCE,
-                null, inputJson, folderId.toString(), null, 1, false, processId.toString(), null, null));
+        Map<String, Object> chosen = target.resolve(targets);
+        String robotName = chosen == null || target.robotless() ? null : (String) chosen.get("robotName");
+        String machineName = chosen == null ? null : (String) chosen.get("machineName");
+
+        // Robot/mesin yang DIPILIH harus online saat ini, sama dengan Start Job
+        // di dasbor: job untuk mesin yang mati hanya akan Pending tanpa kepastian.
+        // "Robot mana pun" boleh menunggu Robot Agent mana saja di folder ini.
+        if (machineName != null) {
+            StartJobOptionsService.MachineOption machine = startJobOptionsService.forFolder(principal, folderId)
+                    .machine(machineName).orElse(null);
+            if (machine == null) {
+                throw ApiException.conflict("Mesin '" + machineName + "' belum punya runtime, jadi tidak bisa"
+                        + " menjalankan job.").withCode("MachineNotAvailable").withState("NO_RUNTIME");
+            }
+            if (!machine.online()) {
+                throw ApiException.conflict("Mesin '" + machineName + "' sedang "
+                                + StartJobOptionsService.statusWord(machine.status())
+                                + ": Robot Agent di mesin itu tidak tersambung ke Orchestrator. Jalankan Robot Agent-nya,"
+                                + " atau kirim tanpa robot/mesin agar robot Unattended mana pun di folder ini mengambilnya.")
+                        .withCode("MachineNotAvailable").withState(machine.status());
+            }
+        }
+
+        JobsCreatedResponse created = jobService.create(principal, new CreateJobRequest(null, robotName, machineName,
+                JOB_SOURCE, null, inputJson, folderId.toString(), null, 1, false, processId.toString(), null, null));
         UUID jobId = UUID.fromString(created.id());
 
         jobRepository.markUnattendedOnly(jobId);
@@ -246,6 +276,98 @@ public class ExternalJobService {
         return requireJob(app, UUID.fromString((String) job.get("jobId")));
     }
 
+    // ----------------------------------------------------------------- sasaran
+
+    /**
+     * Robot dan/atau mesin yang diminta untuk job ini (opsional), lewat id
+     * (dari GET /robots dan /machines) atau namanya — salah satu per jenis.
+     * Kosong = robot Unattended mana pun di folder proses.
+     */
+    record Target(UUID robotId, String robotName, UUID machineId, String machineName) {
+
+        static Target of(Map<String, Object> body) {
+            Target target = new Target(idField(body, "robotId"), nameField(body, "robotName"),
+                    idField(body, "machineId"), nameField(body, "machineName"));
+            if (target.robotId() != null && target.robotName() != null) {
+                throw ApiException.badRequest("Isi robotId atau robotName, salah satu saja.").withCode("InvalidRequest");
+            }
+            if (target.machineId() != null && target.machineName() != null) {
+                throw ApiException.badRequest("Isi machineId atau machineName, salah satu saja.").withCode("InvalidRequest");
+            }
+            return target;
+        }
+
+        boolean robotless() {
+            return robotId == null && robotName == null;
+        }
+
+        boolean machineless() {
+            return machineId == null && machineName == null;
+        }
+
+        /** Medan yang dikirim, apa adanya, untuk cap Idempotency-Key. */
+        Map<String, Object> fields() {
+            Map<String, Object> fields = new TreeMap<>();
+            if (robotId != null) fields.put("robotId", robotId.toString());
+            if (robotName != null) fields.put("robotName", robotName);
+            if (machineId != null) fields.put("machineId", machineId.toString());
+            if (machineName != null) fields.put("machineName", machineName);
+            return fields;
+        }
+
+        /**
+         * Baris robot sasaran yang dipilih dari {@code targets} (robot Unattended
+         * folder proses), atau null untuk robot mana pun. Hanya mesin = baris
+         * pertama di mesin itu; nama robotnya tidak dipakai pemanggil.
+         */
+        Map<String, Object> resolve(List<Map<String, Object>> targets) {
+            Map<String, Object> robot = null;
+
+            if (!robotless()) {
+                robot = targets.stream().filter(t -> matches(t, "robotId", robotId, "robotName", robotName))
+                        .findFirst().orElseThrow(() -> ApiException.conflict("Robot itu bukan robot Unattended"
+                                + " (Robot Agent) di folder proses ini, atau mesinnya belum terdaftar dan aktif di folder itu.")
+                                .withCode("RobotNotInFolder"));
+            }
+
+            if (machineless()) return robot;
+
+            List<Map<String, Object>> onMachine = targets.stream()
+                    .filter(t -> matches(t, "machineId", machineId, "machineName", machineName)).toList();
+            if (onMachine.isEmpty()) {
+                throw ApiException.conflict("Mesin itu tidak terdaftar dan aktif di folder proses ini, atau belum punya"
+                        + " robot Unattended di folder itu.").withCode("MachineNotInFolder");
+            }
+            if (robot != null && !onMachine.contains(robot)) {
+                throw ApiException.badRequest("Robot '" + robot.get("robotName") + "' tidak berada di mesin '"
+                        + onMachine.getFirst().get("machineName") + "'.").withCode("RobotMachineMismatch");
+            }
+            return robot != null ? robot : onMachine.getFirst();
+        }
+
+        private static boolean matches(Map<String, Object> row, String idKey, UUID id, String nameKey, String name) {
+            return id != null ? id.toString().equals(row.get(idKey))
+                    : name.equalsIgnoreCase((String) row.get(nameKey));
+        }
+
+        private static UUID idField(Map<String, Object> body, String field) {
+            Object value = body.get(field);
+            if (value == null || value instanceof String text && text.isBlank()) return null;
+            UUID id = value instanceof String text ? Uuids.parseOrNull(text.trim()) : null;
+            if (id == null) throw ApiException.badRequest(field + " bukan Id yang sah.").withCode("InvalidRequest");
+            return id;
+        }
+
+        private static String nameField(Map<String, Object> body, String field) {
+            Object value = body.get(field);
+            if (value == null) return null;
+            if (!(value instanceof String text)) {
+                throw ApiException.badRequest(field + " harus teks.").withCode("InvalidRequest");
+            }
+            return text.isBlank() ? null : text.trim();
+        }
+    }
+
     // ----------------------------------------------------------------- bantu
 
     private Map<String, Object> requireJob(ExternalAppContext app, UUID jobId) {
@@ -266,6 +388,9 @@ public class ExternalJobService {
         job.put("processId", row.get("processId"));
         job.put("processName", row.get("processName"));
         job.put("folderId", row.get("folderId"));
+        // Robot/mesin yang diminta selama menunggu; yang benar-benar menjalankan sesudah diambil.
+        job.put("robotName", row.get("robotName"));
+        job.put("machineName", row.get("machineName"));
         job.put("createdAt", row.get("createdAt"));
         job.put("startedAt", row.get("startedAt"));
         job.put("endedAt", row.get("endedAt"));

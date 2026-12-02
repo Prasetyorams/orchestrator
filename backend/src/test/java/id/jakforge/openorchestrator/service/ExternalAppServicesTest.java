@@ -232,4 +232,51 @@ class ExternalAppServicesTest {
         assertEquals(List.of("Faulted", "Pending", "Running", "Stopped", "Stopping", "Successful"),
                 ExternalJobService.statuses());
     }
+
+    // ------------------------------------------------------------- sasaran robot/mesin
+
+    private static final String R1 = "11111111-1111-1111-1111-111111111111";
+    private static final String R2 = "22222222-2222-2222-2222-222222222222";
+    private static final String M1 = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
+    private static final String M2 = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
+    private static final List<Map<String, Object>> TARGETS = List.of(
+            Map.of("robotId", R1, "robotName", "Bot-1", "machineId", M1, "machineName", "VM-1"),
+            Map.of("robotId", R2, "robotName", "Bot-2", "machineId", M2, "machineName", "VM-2"));
+
+    private static ExternalJobService.Target target(Object... pairs) {
+        Map<String, Object> body = new HashMap<>();
+        for (int i = 0; i < pairs.length; i += 2) body.put((String) pairs[i], pairs[i + 1]);
+        return ExternalJobService.Target.of(body);
+    }
+
+    private static String errorCode(Runnable action) {
+        try {
+            action.run();
+        } catch (id.jakforge.openorchestrator.common.ApiException e) {
+            return e.status().value() + " " + e.errorCode();
+        }
+        return "tidak gagal";
+    }
+
+    @Test
+    @DisplayName("robot/mesin pilihan: lewat id atau nama; kosong = robot Unattended mana pun")
+    void targetResolve() {
+        assertNull(target().resolve(TARGETS), "tanpa pilihan: robot mana pun");
+        assertEquals(Map.of(), target().fields(), "tanpa pilihan: cap Idempotency-Key sama dengan sebelumnya");
+
+        assertEquals("Bot-2", target("robotId", R2).resolve(TARGETS).get("robotName"));
+        assertEquals("Bot-2", target("robotName", "bot-2").resolve(TARGETS).get("robotName"), "nama tanpa beda huruf besar");
+        assertEquals("VM-1", target("machineName", "VM-1").resolve(TARGETS).get("machineName"));
+        assertEquals("VM-2", target("machineId", M2, "robotName", "Bot-2").resolve(TARGETS).get("machineName"));
+        assertEquals(Map.of("machineId", M2, "robotName", "Bot-2"), target("machineId", M2, "robotName", " Bot-2 ").fields());
+        assertTrue(target("robotId", "  ", "machineName", "").robotless() && target("machineName", "").machineless(),
+                "teks kosong = tidak dipilih");
+
+        assertEquals("409 RobotNotInFolder", errorCode(() -> target("robotName", "Lain").resolve(TARGETS)));
+        assertEquals("409 MachineNotInFolder", errorCode(() -> target("machineId", R1).resolve(TARGETS)));
+        assertEquals("400 RobotMachineMismatch", errorCode(() -> target("robotId", R1, "machineName", "VM-2").resolve(TARGETS)));
+        assertEquals("400 InvalidRequest", errorCode(() -> target("robotId", "bukan-uuid")));
+        assertEquals("400 InvalidRequest", errorCode(() -> target("robotId", R1, "robotName", "Bot-1")));
+        assertEquals("400 InvalidRequest", errorCode(() -> target("machineName", 5)));
+    }
 }

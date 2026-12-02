@@ -344,17 +344,20 @@ public class ExternalAppRepository {
     }
 
     /**
-     * Folder punya robot Unattended yang benar-benar bisa mengambil job-nya:
-     * robot Robot Agent (terikat mesin), ditugaskan ke folder itu, dan mesinnya
-     * terdaftar serta aktif di folder itu (aturan klaim V12).
+     * Robot Unattended yang benar-benar bisa mengambil job folder ini: robot
+     * Robot Agent (terikat mesin), ditugaskan ke folder itu, dan mesinnya
+     * terdaftar serta aktif di folder itu (aturan klaim V12). Satu baris per
+     * robot: id dan nama robot, id dan nama mesinnya.
      */
-    public boolean hasUnattendedTarget(UUID folderId) {
-        return database.exists("""
-                SELECT count(*) FROM folder_robots fr
+    public List<Map<String, Object>> findUnattendedTargets(UUID folderId) {
+        return database.queryRows("""
+                SELECT r.id AS robot_id, r.name AS robot_name, m.id AS machine_id, m.name AS machine_name
+                  FROM folder_robots fr
                   JOIN robots r ON r.id = fr.robot_id
                   JOIN folder_machines fm ON fm.folder_id = fr.folder_id AND fm.machine_id = r.machine_id
                   JOIN machines m ON m.id = r.machine_id
                  WHERE fr.folder_id = ? AND r.machine_id IS NOT NULL AND r.type = 'Unattended' AND m.state = 'Active'
+                 ORDER BY lower(r.name)
                 """, folderId);
     }
 
@@ -377,7 +380,8 @@ public class ExternalAppRepository {
 
     private static final String JOB_COLUMNS = """
             j.id, j.state, j.process_name, p.id AS process_id, j.folder_id, j.created_at, j.started_at, j.ended_at,
-            j.error_code
+            j.error_code, NULLIF(j.robot_name, '') AS robot_name,
+            COALESCE(j.machine_name, j.target_machine_name) AS machine_name
             """;
 
     /** Job aplikasi ini — dan hanya kalau prosesnya masih boleh dipakai aplikasi ini. */

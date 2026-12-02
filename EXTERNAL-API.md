@@ -139,10 +139,17 @@ di Open Orchestrator."}`. Pesan workflow tidak dibocorkan.
 9. argumen dicek terhadap `x:Members` XAML titik masuk: nama tak dikenal, argumen `Out`, dan tipe
    sederhana (String, Int, Double/Decimal, Boolean, DateTime) ditolak `400 InvalidArguments`;
 10. ada robot Unattended untuk folder itu (`409 NoUnattendedRobot`);
-11. `JobService.create`.
+11. robot/mesin pilihan (opsional; `robotId`|`robotName`, `machineId`|`machineName`) harus salah satu
+    robot Unattended folder itu dan mesinnya (`409 RobotNotInFolder`, `409 MachineNotInFolder`,
+    `400 RobotMachineMismatch`). Mesin yang dipilih harus online, seperti Start Job di dasbor
+    (`409 MachineNotAvailable` + `state`);
+12. `JobService.create`, dengan robot/mesin pilihan sebagai sasaran job (`target_robot_name`,
+    `target_machine_name`). Klaim Robot Agent menghormati sasaran itu.
 
 Ketersediaan slot dan konkurensi diputuskan saat klaim, seperti job lain: job menunggu `Pending`
-sampai ada robot bebas.
+sampai ada robot bebas. Tanpa pilihan robot/mesin, job tetap diterima walau semua Robot Agent folder
+itu sedang offline, dan menunggu sampai salah satunya tersambung. Jawaban job membawa `robotName` dan
+`machineName`: yang diminta selama menunggu, lalu yang menjalankan sesudah diambil.
 
 **Kode galat API:**
 
@@ -151,6 +158,7 @@ sampai ada robot bebas.
 | 401 | token tidak ada atau tidak sah (`WWW-Authenticate: Bearer … error="invalid_token"`) |
 | 403 | scope kurang (`error="insufficient_scope"`) |
 | 404 | proses atau job tidak ada / bukan milik aplikasi |
+| 400 | badan tidak sah (`InvalidRequest`, `InvalidArguments`, `RobotMachineMismatch`, …) |
 | 409 | konflik (lihat di atas, dan `JobAlreadyFinished`) |
 | 429 | lebih dari 120 panggilan per menit per aplikasi, atau lebih dari 30 job per menit |
 
@@ -251,7 +259,7 @@ Opsional di `application.yml` (`openorchestrator.external-apps`):
 ## 8. Membangun, migrasi, uji, dan deploy
 
 ```bash
-cd backend && mvn -o test          # 438 uji unit
+cd backend && mvn -o test          # 439 uji unit
 cd frontend && npx tsc --noEmit && npx next build
 ```
 
@@ -269,7 +277,8 @@ Migrasi V27 berjalan otomatis lewat Flyway saat backend menyala. Deploy sama sep
 - autentikasi API: tanpa token, generasi lama, nonaktif, scope dicabut, scope kurang, 429;
 - endpoint token: berhasil, grant, client, secret, nonaktif, secret kedaluwarsa, scope, kunci
   brute force, batas per IP;
-- argumen XAML; status job.
+- argumen XAML; status job;
+- pilihan robot/mesin: id atau nama, id + nama sekaligus, robot di mesin lain, tak dikenal.
 
 **E2E 69 pemeriksaan** melawan backend dan PostgreSQL uji:
 - formulir dasbor dan validasinya;
@@ -287,6 +296,19 @@ Migrasi V27 berjalan otomatis lewat Flyway saat backend menyala. Deploy sama sep
 - hapus ditolak selama ada job aktif, lalu berhasil;
 - audit dengan status dan correlation ID, tanpa secret, token, atau argumen; log backend bersih;
 - regresi masuk dasbor dan daftar job.
+
+**E2E pilihan robot/mesin, 23 pemeriksaan:**
+- `GET /robots` dan `/machines` memberi id untuk dipilih;
+- `robotId` dan `machineName` diterima, lalu tersimpan sebagai sasaran job;
+- tanpa pilihan, perilakunya tetap seperti sebelumnya;
+- ditolak tanpa membuat job:
+  - mesin offline (`409 MachineNotAvailable`, `state: OFFLINE`);
+  - robot di mesin lain (`400`);
+  - robot atau mesin tak dikenal (`409`);
+  - robot Attended (`409`);
+  - id rusak, atau id + nama sekaligus (`400`);
+- `Idempotency-Key` dengan sasaran lain: `409`;
+- Robot Agent mengambil job yang memilih robotnya; jawaban membawa `robotName`/`machineName`.
 
 `contoh-klien.ps1` dijalankan sungguhan: job Pending → Running → Successful, keluar 0, keluaran
 tanpa secret atau token.

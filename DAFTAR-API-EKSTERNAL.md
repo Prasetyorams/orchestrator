@@ -155,6 +155,32 @@ Idempotency-Key: jadwal-2026-12-01
 - `Idempotency-Key` opsional. Kunci yang sama dengan badan yang sama mengembalikan job yang sama
   (header `Idempotent-Replayed: true`); dengan badan lain, `409`.
 
+**Memilih robot dan/atau mesin (opsional).** Tanpa pilihan, robot Unattended mana pun di folder
+proses yang sedang online mengambil job-nya. Untuk menunjuk robot atau mesin tertentu:
+
+```http
+POST https://<ORCHESTRATOR_HOST>/api/external/v1/jobs
+Authorization: Bearer <ACCESS_TOKEN>
+Content-Type: application/json
+
+{
+  "processId": "<PROCESS_ID>",
+  "robotId": "<ROBOT_ID>",
+  "machineName": "VM-ROBOT-01"
+}
+```
+
+- Robot lewat `robotId` **atau** `robotName`. Hanya robot Unattended (Robot Agent) yang ditugaskan
+  ke folder proses, dengan mesin terdaftar dan aktif di folder itu.
+- Mesin lewat `machineId` **atau** `machineName`. Kalau hanya mesin yang dipilih, robot Unattended
+  mana pun di mesin itu boleh mengambilnya.
+- Nama tidak membedakan huruf besar/kecil. Id-nya ada di `GET /robots` (`OR.Robots.Read`) dan
+  `GET /machines` (`OR.Machines.Read`).
+- Mesin yang dipilih harus **online** (Robot Agent-nya tersambung), sama dengan Start Job di
+  dasbor. Kalau tidak, permintaan ditolak `409 MachineNotAvailable`; `state` berisi `OFFLINE`,
+  `DISCONNECTED`, `MAINTENANCE`, atau `DISABLED`.
+- Robot dan mesin ikut dalam cap `Idempotency-Key`.
+
 Jawaban `202 Accepted` (+ header `Location: /api/external/v1/jobs/<JOB_ID>`):
 
 ```json
@@ -165,6 +191,8 @@ Jawaban `202 Accepted` (+ header `Location: /api/external/v1/jobs/<JOB_ID>`):
   "processId": "<PROCESS_ID>",
   "processName": "Faktur",
   "folderId": "<FOLDER_ID>",
+  "robotName": "ROBOT-01",
+  "machineName": "VM-ROBOT-01",
   "createdAt": "2026-12-02T04:00:00Z",
   "startedAt": null,
   "endedAt": null,
@@ -173,11 +201,23 @@ Jawaban `202 Accepted` (+ header `Location: /api/external/v1/jobs/<JOB_ID>`):
 }
 ```
 
+`robotName`/`machineName`: sebelum diambil, robot/mesin yang diminta (`null` = mana pun); sesudah
+diambil, robot dan mesin yang menjalankannya.
+
 Gagal:
 - `400 InvalidArguments`: argumen tak dikenal atau salah tipe;
+- `400 InvalidRequest`: `robotId`/`machineId` bukan Id, atau id dan nama dikirim bersamaan;
+- `400 RobotMachineMismatch`: robot yang dipilih tidak berada di mesin yang dipilih;
 - `404 ProcessNotFound`;
 - `409 NoUnattendedRobot`: belum ada robot unattended di folder itu;
+- `409 RobotNotInFolder` / `409 MachineNotInFolder`: robot/mesin itu tidak bisa menjalankan job di
+  folder proses;
+- `409 MachineNotAvailable`: mesin yang dipilih (atau mesin robot yang dipilih) tidak online;
 - `409 ProcessNotDeployable`.
+
+> **Job `Pending` terus?** Job menunggu sampai Robot Agent di salah satu mesin folder itu tersambung
+> dan mengambilnya. Cek `GET /machines`: kalau semua `online: false`, Robot Agent-nya belum
+> berjalan atau tidak bisa menjangkau Orchestrator.
 
 ### Status satu job — `OR.Jobs.Read`
 
