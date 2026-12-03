@@ -71,16 +71,15 @@ export function FolderProvider({ children }: { children: ReactNode }) {
     refetchInterval: 60_000,
   });
 
-  const all = useMemo(() => {
+  // Server hanya mengirim folder yang boleh dibuka.
+  const accessibleFolders = useMemo(() => {
     const data = tree.data;
     if (!data) return [] as FolderNode[];
 
     return data.personal ? [...data.folders, data.personal] : data.folders;
   }, [tree.data]);
 
-  const byId = useMemo(() => new Map(all.map((f) => [f.id, f])), [all]);
-
-  const accessibleFolders = useMemo(() => all.filter((f) => f.accessible !== false), [all]);
+  const byId = useMemo(() => new Map(accessibleFolders.map((f) => [f.id, f])), [accessibleFolders]);
 
   // Folder yang tersimpan bisa saja sudah dihapus, atau penggunanya sudah
   // tidak ditugaskan ke sana. Jatuhnya ke folder bawaan, lalu folder bersama

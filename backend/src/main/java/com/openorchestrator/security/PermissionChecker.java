@@ -14,6 +14,18 @@ public interface PermissionChecker {
 
     boolean isAllowed(OpenOrchestratorPrincipal principal, String permission);
 
+    /**
+     * Apakah AKUN di balik permintaan itu punya izinnya, tanpa batasan token.
+     *
+     * <p>Token Open Assistant sengaja membawa izin lebih sedikit daripada
+     * pemiliknya. Untuk pertanyaan "folder mana yang terlihat oleh orang ini"
+     * jawabannya harus sama dengan di dasbor; untuk MENGUBAH sesuatu tetap
+     * {@link #isAllowed}.
+     */
+    default boolean isAllowedForAccount(OpenOrchestratorPrincipal principal, String permission) {
+        return isAllowed(principal, permission);
+    }
+
     /** Melempar 403 kalau peran pemintanya tidak punya izin itu. */
     default void require(OpenOrchestratorPrincipal principal, String permission) {
         if (!isAllowed(principal, permission)) throw denied(permission);

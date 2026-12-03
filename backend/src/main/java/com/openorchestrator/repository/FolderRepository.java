@@ -1,6 +1,7 @@
 package com.openorchestrator.repository;
 
 import com.openorchestrator.common.Uuids;
+import com.openorchestrator.model.JobState;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
@@ -118,6 +119,17 @@ public class FolderRepository {
                   JOIN folder_robots fr ON fr.tenant_id = r.tenant_id AND fr.robot_id = r.id
                  WHERE s.tenant_id = ? AND s.id = ?
                 """, (rs, rowNumber) -> rs.getObject(1), tenantId, assistantSessionId));
+    }
+
+    /** Folder job yang sedang dikerjakan robot sebuah sambungan Open Assistant. */
+    public Set<UUID> findAssistantJobFolderIds(UUID tenantId, UUID assistantSessionId) {
+        return toUuidSet(database.query("""
+                SELECT DISTINCT j.folder_id
+                  FROM assistant_sessions s
+                  JOIN jobs j ON j.tenant_id = s.tenant_id AND j.robot_name = s.robot_name
+                 WHERE s.tenant_id = ? AND s.id = ? AND j.state IN %s
+                """.formatted(JobState.sqlList(JobState.HELD)),
+                (rs, rowNumber) -> rs.getObject(1), tenantId, assistantSessionId));
     }
 
     /** Folder tempat seorang pengguna ditugaskan. */

@@ -109,6 +109,13 @@ public class PermissionService implements PermissionChecker {
         return PermissionCatalog.matches(patternsOf(principal), permission);
     }
 
+    @Override
+    public boolean isAllowedForAccount(OpenOrchestratorPrincipal principal, String permission) {
+        return principal.isAssistant()
+                ? PermissionCatalog.matches(rolePatterns(principal), permission)
+                : isAllowed(principal, permission);
+    }
+
     /** Sesudah peran atau pengguna berubah: yang tersimpan tidak boleh berlaku lebih lama lagi. */
     public void invalidateCache() {
         cache.clear();

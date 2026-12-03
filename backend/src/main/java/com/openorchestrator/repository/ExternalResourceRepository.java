@@ -66,7 +66,7 @@ public class ExternalResourceRepository {
         }
 
         return database.queryRows("""
-                SELECT a.name, a.type, a.description, a.scope, a.folder_id, a.updated_at,
+                SELECT a.id, a.name, a.type, a.description, a.scope, a.folder_id, a.updated_at,
                        CASE WHEN a.type IN ('Text', 'Integer', 'Bool') THEN a.value_text END AS value,
                        CASE WHEN a.type = 'Credential' THEN a.username END AS username
                   FROM assets a

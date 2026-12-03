@@ -49,7 +49,7 @@ function AssetsContent({ folder }: { folder: FolderNode }) {
   }, [client]);
 
   const remove = useMutation({
-    mutationFn: OpenOrchestratorApi.deleteAsset,
+    mutationFn: (name: string) => OpenOrchestratorApi.deleteAsset(name, folder.id),
     onSuccess: refresh,
     onError: (e) => setError(errorText(e)),
   });
@@ -57,7 +57,7 @@ function AssetsContent({ folder }: { folder: FolderNode }) {
   /** Isi Secret diambil satu per satu, hanya saat diminta. */
   async function revealValue(name: string) {
     try {
-      const r = await OpenOrchestratorApi.assetValue(name);
+      const r = await OpenOrchestratorApi.assetValue(name, folder.id);
       setExpanded((s) => ({ ...s, [name]: r.value ?? "" }));
     } catch (e) {
       setError(errorText(e));
@@ -175,11 +175,11 @@ function AssetsContent({ folder }: { folder: FolderNode }) {
       {moving ? (
         <MoveDialog
           title={t("Pindahkan aset \"{0}\"", moving.name)}
-          description={t("Robot tetap membacanya lewat nama yang sama.")}
+          description={t("Sesudah dipindahkan, hanya pengguna dan robot di folder tujuan yang bisa membacanya.")}
           currentFolder={folder.id}
           onClose={() => setMoving(null)}
           onMove={async (destination) => {
-            await OpenOrchestratorApi.moveAsset(moving.name, destination);
+            await OpenOrchestratorApi.moveAsset(moving.name, folder.id, destination);
             refresh();
           }}
         />

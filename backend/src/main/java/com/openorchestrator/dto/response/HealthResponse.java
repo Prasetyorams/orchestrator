@@ -44,7 +44,8 @@ public record HealthResponse(String product, String status, String time, int con
             "jobs.sessionPolicy",  // V23: sessionPolicy per pemicu dan per job (POST /api/jobs, /api/triggers); klaim mengirim yang berlaku
             "agent.activityFeed",  // V24: feed library juga menyimpan paket activity; agent mengunduh dependensi job-nya lewat /api/agent/libraries/... atau /api/agent/activities/...
             "triggers.queue",      // V25: pemicu jenis Queue (queueName, minNumberOfItems, itemsActivationThreshold, maxNumberOfPendingAndRunningJobsAllowed, checkIntervalSeconds); klaim membawa triggerType dan queueName
-            "agent.autoUpdate");   // V26: denyut membawa agentUpdate; GET /api/agent/updates/{version}/content; POST /api/agent/update-status
+            "agent.autoUpdate",    // V26: denyut membawa agentUpdate; GET /api/agent/updates/{version}/content; POST /api/agent/update-status
+            "assets.folderValue"); // V30: nama aset unik per folder; GET /api/assets|credentials/{name}/value menerima ?folderId=
 
     static final List<Integer> API_VERSIONS = List.of(1, 2);
 

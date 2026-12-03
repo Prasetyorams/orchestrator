@@ -301,7 +301,6 @@ export const EN: Record<string, string> = {
   "Cari folder...": "Search folders...",
   "Tutup cabang": "Collapse",
   "Buka cabang": "Expand",
-  "Anda tidak ditugaskan ke folder ini.": "You aren't assigned to this folder.",
   "Folder pribadi: hanya Anda yang melihatnya.": "Personal folder: only you can see it.",
   "Daftar folder tidak bisa diambil.": "Couldn't load the folder list.",
   "Tidak ada folder yang cocok.": "No matching folders.",
@@ -392,7 +391,7 @@ export const EN: Record<string, string> = {
   // aset
   "Belum ada aset di folder ini.": "No assets in this folder yet.",
   "Pindahkan aset \"{0}\"": "Move asset \"{0}\"",
-  "Robot tetap membacanya lewat nama yang sama.": "Robots keep reading it by the same name.",
+  "Sesudah dipindahkan, hanya pengguna dan robot di folder tujuan yang bisa membacanya.": "After the move, only users and robots in the destination folder can read it.",
 
   // ember penyimpanan
   "Tambah ember": "Add bucket",
@@ -1255,12 +1254,12 @@ export const PESAN_EN: Record<string, string> = {
 
   // --- galat: aset, kredensial, gudang ---
   "Tipe aset tidak dikenal: '{0}'.": "Unknown asset type: '{0}'.",
-  "Aset '{0}' tidak ada.": "Asset '{0}' doesn't exist.",
+  "Aset '{0}' tidak ada di folder yang boleh Anda buka.": "Asset '{0}' doesn't exist in the folders you can open.",
   "Aset tidak ada.": "Asset not found.",
   "Aset bertipe Integer harus berisi bilangan bulat.": "An Integer asset must contain a whole number.",
   "Aset bertipe Bool harus berisi true atau false.": "A Bool asset must contain true or false.",
   "Nama kredensial wajib diisi.": "Credential name is required.",
-  "Kredensial tidak ada.": "Credential not found.",
+  "Kredensial '{0}' tidak ada di folder yang boleh Anda buka.": "Credential '{0}' doesn't exist in the folders you can open.",
   "Nama '{0}' sudah dipakai aset bertipe {1}.": "The name '{0}' is already used by a {1} asset.",
   "fileName wajib diisi dan sah.": "fileName is required and must be valid.",
   "Berkas terlalu besar. Batasnya {0} MB.": "The file is too large. The limit is {0} MB.",
@@ -1381,7 +1380,8 @@ export const PESAN_EN: Record<string, string> = {
   "Folder tujuan sudah punya proses bernama '{0}'.": "The destination folder already has a process named '{0}'.",
   "Folder tujuan sudah punya pemicu bernama '{0}'.": "The destination folder already has a trigger named '{0}'.",
   "Paket '{0}' versi {1} tidak ada.": "Package '{0}' version {1} doesn't exist.",
-  "Nama aset '{0}' sudah dipakai di folder lain.": "The asset name '{0}' is already used in another folder.",
+  "Aset '{0}' ada di beberapa folder. Sebutkan foldernya.": "Asset '{0}' exists in several folders. Specify the folder.",
+  "Folder tujuan sudah punya aset bernama '{0}'.": "The destination folder already has an asset named '{0}'.",
   "Jumlah percobaan ulang tidak boleh negatif.": "The retry count can't be negative.",
   "Nama ember wajib diisi.": "Bucket name is required.",
   "Ember '{0}' sudah ada.": "Storage bucket '{0}' already exists.",

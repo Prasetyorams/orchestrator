@@ -273,7 +273,7 @@ Penolakan untuk robot:
 | `POST /api/logs` | Open Assistant, agent v1 |
 | `POST /api/packages`, `GET /api/processes`, `POST /api/jobs` | Studio (Terbitkan, Start Job) |
 | `GET /api/jobs/{id}`, `GET /api/jobs?state=` | Activity Start Job, rekonsiliasi agent v1 |
-| `GET /api/assets/{nama}/value`, `GET /api/credentials/{nama}/value` | Activity Get Asset / Credential |
+| `GET /api/assets/{nama}/value?folderId=`, `GET /api/credentials/{nama}/value?folderId=` | Activity Get Asset / Credential; `folderId` opsional (V30) |
 | `POST /api/queues/{q}/items`, `…/next`, `POST /api/queues/items/{id}/result`, `DELETE /api/queues/items/{id}` | Activity antrean |
 
 ### Izin akun robot v1
@@ -1589,6 +1589,48 @@ dan tidak ada untuk mesin lain), `command` untuk Stop/Kill/Pause/Resume, `settin
 | key diganti → sambungan ditutup | ≤ ±2 dtk |
 
 **Belum** diuji dengan Robot Agent sungguhan, dan belum di jaringan bank.
+
+## Balasan untuk tim robot: aset per folder (issue #20, V30)
+
+Sudah dibuat sesuai usulan di issue #20 dan **sudah di-deploy** (3 Des 2026). Penandanya `assets.folderValue` di
+`/api/health`.
+
+### Nilai aset dan kredensial
+
+`GET /api/assets/{nama}/value?folderId=<uuid>` dan `GET /api/credentials/{nama}/value?folderId=<uuid>`.
+Bentuk jawabannya tidak berubah. Nama aset sekarang unik **per folder**.
+
+| Permintaan | Jawaban |
+|---|---|
+| `folderId` folder yang boleh dibuka | nilai aset di folder itu; `404` kalau tidak ada di sana |
+| `folderId` folder yang tidak boleh dibuka | `403` untuk pengguna, `404` untuk token executor |
+| tanpa `folderId`, nama ada di satu folder yang boleh dibuka | nilai aset itu |
+| tanpa `folderId`, nama ada di beberapa folder | folder **job yang sedang berjalan**, lalu folder bawaan, selain itu `409` |
+
+Robot yang sudah terpasang dan belum mengirim `folderId` tetap jalan: ia mendapat aset dari folder
+job-nya.
+
+### Siapa boleh membuka folder apa
+
+**Perubahan perilaku:** sebelumnya aset bisa dibaca dari folder mana pun asal namanya diketahui.
+Sekarang hanya dari folder yang boleh dibuka.
+
+| Pemanggil | Folder |
+|---|---|
+| Pengguna, lewat dasbor maupun login portal di Studio/Open Assistant | folder yang ditugaskan kepadanya dan Folder Saya; peran dengan `folders.update` (Administrator) semua folder bersama |
+| Open Assistant yang sedang menjalankan job | ditambah folder job itu, selama job berjalan |
+| Token executor (Robot Agent) | folder tempat robotnya ditugaskan dan folder job-nya |
+
+- `GET /api/folders` hanya mengirim folder yang boleh dibuka. Folder induk yang tidak boleh dibuka
+  tidak ikut lagi; anaknya tampil di bawah leluhur terdekat yang terlihat, atau di akar.
+- `GET /api/assets` dan `GET /api/credentials` tanpa `folderId` hanya memuat folder-folder itu.
+
+### Yang perlu Anda lakukan
+
+Pemilih folder yang disebut di issue #20 (membaca `assets.folderValue`, mengirim `?folderId=`) belum
+kami temukan di `Fahib16/Studio` `main` (`46d9c6f`). Mohon di-push supaya bisa kami cocokkan.
+
+`?folderId=` untuk antrean dan ember (poin 4, opsional) belum dibuat.
 
 ## Balasan untuk tim robot (3 Des 2026)
 

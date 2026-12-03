@@ -33,10 +33,13 @@ import java.util.UUID;
  *       pergi.</li>
  * </ul>
  *
- * <p>Pembatasan itu berlaku untuk permintaan yang MENYEBUT folder — dasbor
- * selalu menyebutnya. Permintaan tanpa folder, yang dikirim Studio dan
- * Open Assistant, tetap menjangkau seluruh penyewa seperti sebelum folder ada:
- * robot mencari aset dan antrean lewat nama, tanpa tahu foldernya.
+ * <p>Haknya milik AKUN, bukan tokennya: folder yang terlihat di Studio dan
+ * Open Assistant sama dengan yang terlihat di dasbor.
+ *
+ * <p>ASET hanya bisa dibaca dan diubah di folder yang boleh dibuka, disebut
+ * foldernya atau tidak ({@link #resolveAssetFolders}). Untuk proses, antrean,
+ * dan ember, permintaan tanpa folder dari Studio dan Open Assistant masih
+ * menjangkau seluruh penyewa seperti sebelum folder ada.
  *
  * <p>Dipisah dari {@link FolderService}: hampir setiap layanan memerlukan
  * aturan ini, sedangkan pengelolaan pohon folder hanya diperlukan satu.
@@ -59,15 +62,72 @@ public class FolderAccessService {
     /** Folder yang boleh dibuka seseorang. */
     public FolderAccess accessibleFolders(OpenOrchestratorPrincipal principal) {
         if (principal.isExecutor()) return FolderAccess.only(executorFolders(principal));
-        if (canManageFolders(principal)) return FolderAccess.all();
+        if (seesAllFolders(principal)) return FolderAccess.all();
 
-        Set<UUID> folderIds = new HashSet<>(
-                folderRepository.findAssignedFolderIds(principal.tenantId(), principal.userId()));
+        return FolderAccess.only(withPersonalFolder(principal,
+                folderRepository.findAssignedFolderIds(principal.tenantId(), principal.userId())));
+    }
+
+    /**
+     * Folder-folder yang asetnya boleh dipakai sebuah permintaan.
+     *
+     * <p>Menyebut folder: folder itu saja, sesudah diperiksa haknya. Tanpa
+     * folder: semua yang boleh dibuka akun atau robotnya — tidak pernah seluruh
+     * penyewa, dan tidak pernah Folder Saya orang lain. Folder job yang sedang
+     * dikerjakan robot itu selalu termasuk: tanpa asetnya, job-nya tidak bisa
+     * jalan.
+     */
+    public Set<UUID> resolveAssetFolders(OpenOrchestratorPrincipal principal, String folderId) {
+        Set<UUID> jobFolders = currentJobFolders(principal);
+        UUID requested = Uuids.parseOrNull(folderId);
+
+        if (requested != null && jobFolders.contains(requested)) return Set.of(requested);
+        if (folderId != null && !folderId.isBlank()) return Set.of(resolveFolderFilter(principal, folderId));
+
+        Set<UUID> folderIds = new HashSet<>(jobFolders);
+        FolderAccess access = accessibleFolders(principal);
+
+        if (!access.allFolders()) {
+            folderIds.addAll(access.folderIds());
+            return folderIds;
+        }
+
+        for (Map<String, Object> folder : folderRepository.findAllShared(principal.tenantId())) {
+            folderIds.add(Uuids.parseOrNull((String) folder.get("id")));
+        }
+
+        return withPersonalFolder(principal, folderIds);
+    }
+
+    /** Folder job yang sedang dikerjakan robot di balik token itu; kosong untuk yang bukan robot. */
+    public Set<UUID> currentJobFolders(OpenOrchestratorPrincipal principal) {
+        if (principal.isExecutor()) return principal.folderId() == null ? Set.of() : Set.of(principal.folderId());
+        if (principal.isAssistant()) {
+            return folderRepository.findAssistantJobFolderIds(principal.tenantId(), principal.assistantSessionId());
+        }
+
+        return Set.of();
+    }
+
+    /** Folder bawaan, tempat jatuhnya yang disimpan tanpa menyebut folder — kalau boleh dibuka. */
+    public UUID requireDefaultFolder(OpenOrchestratorPrincipal principal) {
+        UUID folderId = folderRepository.findDefaultFolderId(principal.tenantId());
+        requireAccessibleFolder(principal, folderId);
+
+        return folderId;
+    }
+
+    private boolean seesAllFolders(OpenOrchestratorPrincipal principal) {
+        return permissionChecker.isAllowedForAccount(principal, Permissions.FOLDERS_UPDATE);
+    }
+
+    private Set<UUID> withPersonalFolder(OpenOrchestratorPrincipal principal, Set<UUID> folderIds) {
+        Set<UUID> all = new HashSet<>(folderIds);
 
         folderRepository.findPersonal(principal.tenantId(), principal.userId())
-                .ifPresent(personal -> folderIds.add(Uuids.parseOrNull((String) personal.get("id"))));
+                .ifPresent(personal -> all.add(Uuids.parseOrNull((String) personal.get("id"))));
 
-        return FolderAccess.only(folderIds);
+        return all;
     }
 
     /**
@@ -118,6 +178,8 @@ public class FolderAccessService {
             if (!principal.userId().toString().equals(ownerId)) throw ApiException.notFound(FOLDER_NOT_FOUND);
             return folder;
         }
+
+        if (seesAllFolders(principal)) return folder;
 
         if (!folderRepository.findAssignedFolderIds(principal.tenantId(), principal.userId()).contains(folderId)) {
             throw ApiException.forbidden("Anda tidak ditugaskan ke folder ini.");

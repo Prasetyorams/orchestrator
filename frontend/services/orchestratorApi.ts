@@ -415,11 +415,13 @@ export const OpenOrchestratorApi = {
     description?: string;
     folderId?: string;
   }) => post<{ ok: boolean; created: boolean }>("/api/assets", body),
-  moveAsset: (name: string, folderId: string) =>
-    put<{ ok: boolean }>(`/api/assets/${encodeSegment(name)}/folder`, { folderId }),
-  assetValue: (name: string) =>
-    get<{ name: string; type: string; value: string | null }>(`/api/assets/${encodeSegment(name)}/value`),
-  deleteAsset: (name: string) => del<{ ok: boolean }>(`/api/assets/${encodeSegment(name)}`),
+  // Nama aset unik per folder: yang dimaksud selalu disebut bersama foldernya.
+  moveAsset: (name: string, from: string, to: string) =>
+    put<{ ok: boolean }>(`/api/assets/${encodeSegment(name)}/folder`, { folderId: to }, { folderId: from }),
+  assetValue: (name: string, folderId: string) =>
+    get<{ name: string; type: string; value: string | null }>(`/api/assets/${encodeSegment(name)}/value`, { folderId }),
+  deleteAsset: (name: string, folderId: string) =>
+    del<{ ok: boolean }>(`/api/assets/${encodeSegment(name)}`, { folderId }),
 
   // --- ember penyimpanan ---
   buckets: (folderId?: string | null) => get<Bucket[]>("/api/buckets", inFolder(folderId)),

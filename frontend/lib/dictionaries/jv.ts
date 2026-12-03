@@ -299,7 +299,6 @@ export const JV: Record<string, string> = {
   "Cari folder...": "Golèk folder...",
   "Tutup cabang": "Tutup cabang",
   "Buka cabang": "Bukak cabang",
-  "Anda tidak ditugaskan ke folder ini.": "Sampéyan ora ditugasaké ing folder iki.",
   "Folder pribadi: hanya Anda yang melihatnya.": "Folder pribadi: mung sampéyan sing bisa ndeleng.",
   "Daftar folder tidak bisa diambil.": "Dhaptar folder ora bisa dijupuk.",
   "Tidak ada folder yang cocok.": "Ora ana folder sing cocog.",
@@ -390,7 +389,7 @@ export const JV: Record<string, string> = {
   // aset
   "Belum ada aset di folder ini.": "Durung ana asèt ing folder iki.",
   "Pindahkan aset \"{0}\"": "Pindhahaké asèt \"{0}\"",
-  "Robot tetap membacanya lewat nama yang sama.": "Robot tetep maca liwat jeneng sing padha.",
+  "Sesudah dipindahkan, hanya pengguna dan robot di folder tujuan yang bisa membacanya.": "Sawisé dipindhah, mung pangguna lan robot ing folder tujuan sing bisa maca.",
 
   // ember penyimpanan
   "Tambah ember": "Tambah ember",

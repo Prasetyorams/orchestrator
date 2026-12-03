@@ -22,10 +22,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 
 import static com.openorchestrator.service.FolderAccessService.FOLDER_NOT_FOUND;
@@ -65,45 +63,18 @@ public class FolderService {
     /**
      * Isi bilah folder: folder bersama yang boleh dilihat, dan Folder Saya.
      *
-     * <p>Folder yang tidak boleh dibuka tetap dikirim kalau ia LELUHUR folder
-     * yang boleh dibuka, dengan {@code accessible: false}. Tanpa itu, orang
-     * yang hanya ditugaskan ke "Keuangan / Tagihan" melihat "Tagihan" melayang
-     * di akar, terlepas dari tempatnya di pohon.
+     * <p>Folder yang tidak boleh dibuka tidak dikirim sama sekali, termasuk
+     * leluhur folder yang boleh dibuka: namanya pun bukan urusan orang itu.
+     * Yang ditugaskan hanya ke "Keuangan / Tagihan" melihat "Tagihan" di akar.
      */
     public FolderTreeResponse getTree(OpenOrchestratorPrincipal principal) {
         List<Map<String, Object>> sharedFolders = folderRepository.findAllShared(principal.tenantId());
         FolderAccess access = folderAccessService.accessibleFolders(principal);
 
-        List<Map<String, Object>> visibleFolders = new ArrayList<>();
+        List<Map<String, Object>> visibleFolders = onlyAccessible(sharedFolders, access);
 
-        if (access.allFolders()) {
-            for (Map<String, Object> folder : sharedFolders) {
-                folder.put(ACCESSIBLE_FLAG, true);
-                visibleFolders.add(folder);
-            }
-        } else {
-            Map<String, Map<String, Object>> foldersById = new HashMap<>();
-            for (Map<String, Object> folder : sharedFolders) foldersById.put(idOf(folder), folder);
-
-            Set<String> shownIds = new HashSet<>();
-
-            for (Map<String, Object> folder : sharedFolders) {
-                if (!access.allows(Uuids.parseOrNull(idOf(folder)))) continue;
-
-                // Naik sampai akar, menandai setiap leluhur supaya ikut tampil.
-                for (Map<String, Object> current = folder; current != null;
-                     current = foldersById.get((String) current.get(PARENT_ID_COLUMN))) {
-                    if (!shownIds.add(idOf(current))) break;
-                }
-            }
-
-            for (Map<String, Object> folder : sharedFolders) {
-                if (!shownIds.contains(idOf(folder))) continue;
-
-                folder.put(ACCESSIBLE_FLAG, access.allows(Uuids.parseOrNull(idOf(folder))));
-                visibleFolders.add(folder);
-            }
-        }
+        // Dibaca klien lama, yang dulu juga menerima folder yang tidak bisa dibuka.
+        for (Map<String, Object> folder : visibleFolders) folder.put(ACCESSIBLE_FLAG, true);
 
         return new FolderTreeResponse(
                 visibleFolders,
@@ -111,11 +82,47 @@ public class FolderService {
                 permissionChecker.isAllowed(principal, Permissions.FOLDERS_CREATE));
     }
 
-    /** Halaman pengelolaan: semua folder, termasuk folder pribadi setiap orang. */
+    /** Halaman pengelolaan; bagi pengelola folder termasuk folder pribadi setiap orang. */
     public List<Map<String, Object>> findAllForManagement(OpenOrchestratorPrincipal principal) {
         permissionChecker.require(principal, Permissions.FOLDERS_READ);
 
-        return folderRepository.findAllForManagement(principal.tenantId());
+        return onlyAccessible(folderRepository.findAllForManagement(principal.tenantId()),
+                folderAccessService.accessibleFolders(principal));
+    }
+
+    /**
+     * Buang folder yang tidak boleh dibuka; anak yang tersisa menempel pada
+     * leluhur terdekat yang masih terlihat, atau pindah ke akar.
+     */
+    private static List<Map<String, Object>> onlyAccessible(List<Map<String, Object>> folders, FolderAccess access) {
+        if (access.allFolders()) return folders;
+
+        Map<String, Map<String, Object>> foldersById = new HashMap<>();
+        for (Map<String, Object> folder : folders) foldersById.put(idOf(folder), folder);
+
+        Map<String, String> visibleParents = new HashMap<>();
+        List<Map<String, Object>> visibleFolders = new ArrayList<>();
+
+        for (Map<String, Object> folder : folders) {
+            if (!access.allows(Uuids.parseOrNull(idOf(folder)))) continue;
+
+            Map<String, Object> parent = foldersById.get((String) folder.get(PARENT_ID_COLUMN));
+
+            // Dibatasi: data rusak (dua folder saling menjadi induk) tidak boleh memutar selamanya.
+            for (int depth = 0; parent != null && !access.allows(Uuids.parseOrNull(idOf(parent))); depth++) {
+                parent = depth < folders.size() ? foldersById.get((String) parent.get(PARENT_ID_COLUMN)) : null;
+            }
+
+            visibleParents.put(idOf(folder), parent == null ? null : idOf(parent));
+            visibleFolders.add(folder);
+        }
+
+        // Sesudah semuanya dihitung: induk yang diganti lebih awal akan memutus jalan ke leluhurnya.
+        for (Map<String, Object> folder : visibleFolders) {
+            folder.put(PARENT_ID_COLUMN, visibleParents.get(idOf(folder)));
+        }
+
+        return visibleFolders;
     }
 
     /**

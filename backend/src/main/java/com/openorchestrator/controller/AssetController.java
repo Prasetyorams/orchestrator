@@ -30,7 +30,7 @@ public class AssetController {
 
     private final AssetService assetService;
 
-    /** Tanpa {@code folderId}: aset seluruh penyewa. */
+    /** Tanpa {@code folderId}: aset di semua folder yang boleh dibuka. */
     @GetMapping
     public List<Map<String, Object>> findAll(@AuthenticationPrincipal OpenOrchestratorPrincipal principal,
                                              @RequestParam(required = false) String folderId) {
@@ -43,24 +43,34 @@ public class AssetController {
         return assetService.save(principal, request);
     }
 
+    /**
+     * {@code ?folderId=} adalah folder ASAL dan {@code folderId} di badan folder
+     * TUJUAN — sama seperti proses.
+     */
     @PutMapping("/{name}/folder")
     public OkResponse moveToFolder(@AuthenticationPrincipal OpenOrchestratorPrincipal principal, @PathVariable String name,
+                                   @RequestParam(required = false) String folderId,
                                    @Valid @RequestBody MoveToFolderRequest request) {
-        assetService.moveToFolder(principal, name, request);
+        assetService.moveToFolder(principal, name, folderId, request);
 
         return OkResponse.success();
     }
 
-    /** Dipanggil activity Get Asset; rahasia dibuka di sini saja. */
+    /**
+     * Dipanggil activity Get Asset; rahasia dibuka di sini saja. Nama aset unik
+     * per folder: {@code ?folderId=} menyebut yang mana.
+     */
     @GetMapping("/{name}/value")
     public Map<String, Object> getValue(@AuthenticationPrincipal OpenOrchestratorPrincipal principal,
-                                        @PathVariable String name) {
-        return assetService.getValue(principal, name);
+                                        @PathVariable String name,
+                                        @RequestParam(required = false) String folderId) {
+        return assetService.getValue(principal, name, folderId);
     }
 
     @DeleteMapping("/{name}")
-    public OkResponse delete(@AuthenticationPrincipal OpenOrchestratorPrincipal principal, @PathVariable String name) {
-        assetService.delete(principal, name);
+    public OkResponse delete(@AuthenticationPrincipal OpenOrchestratorPrincipal principal, @PathVariable String name,
+                             @RequestParam(required = false) String folderId) {
+        assetService.delete(principal, name, folderId);
 
         return OkResponse.success();
     }

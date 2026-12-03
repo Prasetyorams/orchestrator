@@ -45,7 +45,7 @@ export function FolderSelect({
 
       {row.map(({ node, depth }) => (
         // Spasi tak-putus: spasi biasa di awal teks <option> dibuang peramban.
-        <option key={node.id} value={node.id} disabled={node.accessible === false}>
+        <option key={node.id} value={node.id}>
           {`${"\u00a0".repeat(depth * 3)}${node.name}`}
         </option>
       ))}

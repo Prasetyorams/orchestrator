@@ -91,14 +91,74 @@ class FolderServiceTest {
     }
 
     @Test
-    @DisplayName("pengguna lain melihat foldernya beserta leluhurnya, leluhur itu tidak bisa dibuka")
-    void userSeesBranchWithAncestors() {
-        Map<String, Boolean> visible = new HashMap<>();
+    @DisplayName("pengguna lain hanya melihat folder yang boleh dibukanya; leluhurnya pun tidak disebut")
+    void userSeesOnlyAccessibleFolders() {
+        folders.userAssignments.add(archiveFolder + "/" + automationUser.userId());
+
+        Map<String, Object> parents = new HashMap<>();
         for (Map<String, Object> folder : treeOf(automationUser)) {
-            visible.put((String) folder.get("name"), (Boolean) folder.get("accessible"));
+            assertEquals(true, folder.get("accessible"));
+            parents.put((String) folder.get("name"), folder.get("parentId"));
         }
 
-        assertEquals(Map.of("Keuangan", false, "Tagihan", true), visible);
+        assertEquals(Set.of("Tagihan", "Arsip"), parents.keySet());
+        assertNull(parents.get("Tagihan"));
+        assertEquals(invoicesFolder.toString(), parents.get("Arsip"));
+    }
+
+    @Test
+    @DisplayName("folder yang induknya tidak boleh dibuka menempel pada leluhur terdekat yang terlihat")
+    void folderAttachesToNearestVisibleAncestor() {
+        folders.userAssignments.clear();
+        folders.userAssignments.add(financeFolder + "/" + automationUser.userId());
+        folders.userAssignments.add(archiveFolder + "/" + automationUser.userId());
+
+        Map<String, Object> parents = new HashMap<>();
+        for (Map<String, Object> folder : treeOf(automationUser)) {
+            parents.put((String) folder.get("name"), folder.get("parentId"));
+        }
+
+        assertEquals(Set.of("Keuangan", "Arsip"), parents.keySet());
+        assertEquals(financeFolder.toString(), parents.get("Arsip"));
+    }
+
+    @Test
+    @DisplayName("halaman pengelolaan juga hanya memuat folder yang boleh dibuka, kecuali bagi pengelola folder")
+    void managementListIsLimitedToo() {
+        PermissionChecker readsFolders = (principal, permission) ->
+                "Administrator".equals(principal.role()) || "folders.read".equals(permission);
+        FolderService service = new FolderService(folders, new FolderAccessService(folders, readsFolders), readsFolders,
+                users, robots);
+
+        assertEquals(5, service.findAllForManagement(administrator).size());
+        assertEquals(List.of("Tagihan"),
+                service.findAllForManagement(automationUser).stream().map(folder -> folder.get("name")).toList());
+    }
+
+    @Test
+    @DisplayName("token Open Assistant melihat folder yang sama dengan akunnya di dasbor, tapi tidak bisa mengelolanya")
+    void assistantTokenSeesAccountFolders() {
+        PermissionChecker tokenWithoutFolders = new PermissionChecker() {
+            @Override
+            public boolean isAllowed(OpenOrchestratorPrincipal principal, String permission) {
+                return !principal.isAssistant() && administratorOnly.isAllowed(principal, permission);
+            }
+
+            @Override
+            public boolean isAllowedForAccount(OpenOrchestratorPrincipal principal, String permission) {
+                return administratorOnly.isAllowed(principal, permission);
+            }
+        };
+        FolderAccessService access = new FolderAccessService(folders, tokenWithoutFolders);
+        OpenOrchestratorPrincipal assistant = OpenOrchestratorPrincipal.assistant(administrator.userId(), tenantId,
+                "OO_Admin", "Administrator", UUID.randomUUID());
+
+        assertTrue(access.accessibleFolders(assistant).allFolders());
+        assertEquals(warehouseFolder, access.resolveFolderFilter(assistant, warehouseFolder.toString()));
+        assertFalse(access.canManageFolders(assistant));
+
+        UUID usersOwnFolder = UUID.fromString((String) folderService.getOrCreatePersonalFolder(automationUser).get("id"));
+        assertStatus(HttpStatus.NOT_FOUND, () -> access.resolveFolderFilter(assistant, usersOwnFolder.toString()));
     }
 
     @Test
@@ -324,6 +384,11 @@ class FolderServiceTest {
         public List<Map<String, Object>> findAllShared(UUID tenantId) {
             return rows.values().stream().filter(row -> row.get("ownerId") == null)
                     .map(FakeFolderRepository::withoutOwner).toList();
+        }
+
+        @Override
+        public List<Map<String, Object>> findAllForManagement(UUID tenantId) {
+            return rows.values().stream().map(FakeFolderRepository::withoutOwner).toList();
         }
 
         @Override

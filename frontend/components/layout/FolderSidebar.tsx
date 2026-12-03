@@ -175,7 +175,6 @@ export function FolderSidebar({ expanded, onClose }: { expanded: boolean; onClos
     const hasChildren = childFolders.length > 0;
     const isExpanded = visibleIds ? true : opened ? opened.has(node.id) : true;
     const isSelected = context === "folder" && folder?.id === node.id;
-    const isAccessible = node.accessible !== false;
     const matches = !!keyword && node.name.toLowerCase().includes(keyword);
 
     return (
@@ -203,19 +202,17 @@ export function FolderSidebar({ expanded, onClose }: { expanded: boolean; onClos
 
           <button
             type="button"
-            onClick={() => isAccessible && selectFolder(node.id)}
-            disabled={!isAccessible}
-            title={isAccessible ? tp(node.description) || node.name : t("Anda tidak ditugaskan ke folder ini.")}
+            onClick={() => selectFolder(node.id)}
+            title={tp(node.description) || node.name}
             className={cn(
               "flex min-w-0 flex-1 items-center gap-2 py-[7px] pl-1 text-left text-sm",
               isSelected ? "font-semibold text-brand" : "text-ink",
-              !isAccessible && "cursor-default text-muted",
             )}
           >
             {isSelected ? (
               <FolderOpen className="h-4 w-4 shrink-0" />
             ) : (
-              <Folder className={cn("h-4 w-4 shrink-0", isAccessible ? "text-ink/70" : "text-muted/60")} />
+              <Folder className="h-4 w-4 shrink-0 text-ink/70" />
             )}
             <span className={cn("truncate", matches && "rounded bg-amber-100 px-0.5")}>{node.name}</span>
           </button>

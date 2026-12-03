@@ -396,6 +396,10 @@ Authorization: Bearer <ACCESS_TOKEN>
 `value` hanya terisi untuk Text, Integer, dan Bool. Credential hanya membawa `username` (tanpa
 sandi), dan Secret tanpa isi.
 
+Nama aset unik **per folder**. Kalau nama yang sama ada di beberapa folder yang boleh dibuka aplikasi
+ini, tambahkan `?folderId=<FOLDER_ID>`. Tanpa itu jawabannya `409 AssetInMultipleFolders`. Berlaku
+juga untuk mengubah nilai aset di bawah.
+
 ### Ubah nilai aset — `OR.Assets.Write`
 
 ```http

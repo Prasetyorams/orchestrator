@@ -760,11 +760,6 @@ export type FolderNode = {
   /** Folder Saya: hanya terlihat oleh pemiliknya. */
   personal: boolean;
   createdAt: string;
-  /**
-   * false untuk LELUHUR folder yang boleh dibuka: ia tampil supaya pohonnya
-   * utuh, tapi tidak bisa dipilih.
-   */
-  accessible?: boolean;
 };
 
 export type FolderTree = {

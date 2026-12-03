@@ -163,14 +163,15 @@ public class ExternalResourceService {
                 .toList();
     }
 
-    public Map<String, Object> asset(ExternalAppContext app, String name) {
-        return assetView(requireAsset(app, name));
+    public Map<String, Object> asset(ExternalAppContext app, String name, String folderId) {
+        return assetView(requireAsset(app, name, folderId));
     }
 
     /** Ganti nilai aset Text, Integer, atau Bool yang sudah ada; aset rahasia tidak bisa diubah lewat API ini. */
     @Transactional
-    public Map<String, Object> setAssetValue(ExternalAppContext app, String name, Map<String, Object> body) {
-        Map<String, Object> row = requireAsset(app, name);
+    public Map<String, Object> setAssetValue(ExternalAppContext app, String name, String folderId,
+                                             Map<String, Object> body) {
+        Map<String, Object> row = requireAsset(app, name, folderId);
         AssetType type = AssetType.parse((String) row.get("type"));
         if (type == null || type.isSecret()) {
             throw ApiException.forbidden("Aset Credential dan Secret tidak bisa diubah lewat API eksternal.")
@@ -184,14 +185,24 @@ public class ExternalResourceService {
         String text = value.toString();
         AssetService.validateValue(type, text);
 
-        assetRepository.update(app.tenantId(), name, type.name(), null, text, false, (String) row.get("description"),
+        assetRepository.update(app.tenantId(), UUID.fromString((String) row.get("id")), type.name(), null, text, false, (String) row.get("description"),
                 (String) row.get("scope"));
-        return assetView(requireAsset(app, name));
+        return assetView(requireAsset(app, name, (String) row.get("folderId")));
     }
 
-    private Map<String, Object> requireAsset(ExternalAppContext app, String name) {
-        return repository.findAssets(app.tenantId(), folders(app), name).stream().findFirst()
-                .orElseThrow(() -> ApiException.notFound(ASSET_NOT_FOUND).withCode("AssetNotFound"));
+    /** Nama aset unik per folder: yang ada di beberapa folder harus disebut foldernya, tidak ditebak. */
+    private Map<String, Object> requireAsset(ExternalAppContext app, String name, String folderId) {
+        List<Map<String, Object>> assets = repository.findAssets(app.tenantId(), folders(app), name).stream()
+                .filter(row -> folderId == null || folderId.isBlank() || folderId.trim().equalsIgnoreCase((String) row.get("folderId")))
+                .toList();
+
+        if (assets.isEmpty()) throw ApiException.notFound(ASSET_NOT_FOUND).withCode("AssetNotFound");
+        if (assets.size() > 1) {
+            throw ApiException.conflict("Aset '" + name + "' ada di beberapa folder. Sebutkan folderId.")
+                    .withCode("AssetInMultipleFolders");
+        }
+
+        return assets.getFirst();
     }
 
     private static Map<String, Object> assetView(Map<String, Object> row) {

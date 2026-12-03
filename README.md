@@ -102,7 +102,6 @@ backend/
   src/main/resources/
     application.yml
     db/migration/   Flyway; berkas yang sudah dijalankan tidak diubah, termasuk namanya
-  legacy/           kode JPA lama, tidak dikompilasi
 frontend/
   app/              rute saja: halaman tipis, layout, dan penerus /api
   features/         isi tiap halaman beserta dialognya, satu folder per fitur

@@ -145,15 +145,18 @@ public class ExternalApiController {
     }
 
     @GetMapping("/assets/{name}")
-    public Map<String, Object> asset(HttpServletRequest request, @PathVariable String name) {
+    public Map<String, Object> asset(HttpServletRequest request, @PathVariable String name,
+                                     @RequestParam(required = false) String folderId) {
         request.setAttribute(ExternalApiAuditInterceptor.RESOURCE_ATTRIBUTE, name);
-        return externalResourceService.asset(ExternalAppContext.require(request), name);
+        return externalResourceService.asset(ExternalAppContext.require(request), name, folderId);
     }
 
     @PutMapping("/assets/{name}")
-    public Map<String, Object> setAsset(HttpServletRequest request, @PathVariable String name) throws IOException {
+    public Map<String, Object> setAsset(HttpServletRequest request, @PathVariable String name,
+                                        @RequestParam(required = false) String folderId) throws IOException {
         request.setAttribute(ExternalApiAuditInterceptor.RESOURCE_ATTRIBUTE, name);
-        return externalResourceService.setAssetValue(ExternalAppContext.require(request), name, readBody(request));
+        return externalResourceService.setAssetValue(ExternalAppContext.require(request), name, folderId,
+                readBody(request));
     }
 
     // ----------------------------------------------------------------- mesin, robot, catatan, audit, kalender

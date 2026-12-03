@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -34,8 +35,9 @@ public class CredentialController {
     private final AssetService assetService;
 
     @GetMapping
-    public List<Map<String, Object>> findAll(@AuthenticationPrincipal OpenOrchestratorPrincipal principal) {
-        return assetService.findCredentials(principal);
+    public List<Map<String, Object>> findAll(@AuthenticationPrincipal OpenOrchestratorPrincipal principal,
+                                             @RequestParam(required = false) String folderId) {
+        return assetService.findCredentials(principal, folderId);
     }
 
     @PostMapping
@@ -46,16 +48,18 @@ public class CredentialController {
         return OkResponse.success();
     }
 
-    /** Dipanggil activity Get Credential. */
+    /** Dipanggil activity Get Credential; {@code ?folderId=} sama seperti di Get Asset. */
     @GetMapping("/{name}/value")
     public CredentialValueResponse getValue(@AuthenticationPrincipal OpenOrchestratorPrincipal principal,
-                                            @PathVariable String name) {
-        return assetService.getCredentialValue(principal, name);
+                                            @PathVariable String name,
+                                            @RequestParam(required = false) String folderId) {
+        return assetService.getCredentialValue(principal, name, folderId);
     }
 
     @DeleteMapping("/{name}")
-    public OkResponse delete(@AuthenticationPrincipal OpenOrchestratorPrincipal principal, @PathVariable String name) {
-        assetService.deleteCredential(principal, name);
+    public OkResponse delete(@AuthenticationPrincipal OpenOrchestratorPrincipal principal, @PathVariable String name,
+                             @RequestParam(required = false) String folderId) {
+        assetService.deleteCredential(principal, name, folderId);
 
         return OkResponse.success();
     }
