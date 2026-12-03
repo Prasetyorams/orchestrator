@@ -138,8 +138,9 @@ class PermissionServiceTest {
 
         assertEquals(Set.copyOf(PermissionService.ASSISTANT_PERMISSIONS), granted);
         assertTrue(granted.contains("robots.update") && granted.contains("triggers.read"));
+        assertTrue(granted.contains("packages.create"), "Terbitkan dari Studio memakai sesi ini");
         assertFalse(granted.contains("users.update") || granted.contains("roles.create")
-                || granted.contains("robots.create") || granted.contains("*"));
+                || granted.contains("robots.create") || granted.contains("packages.delete") || granted.contains("*"));
     }
 
     @Test
@@ -150,6 +151,7 @@ class PermissionServiceTest {
                 "Auditor", UUID.randomUUID());
 
         assertTrue(permissions.isAllowed(auditor, "triggers.read"));
+        assertFalse(permissions.isAllowed(auditor, "packages.create"));
         assertFalse(permissions.isAllowed(auditor, "robots.update"));
         assertFalse(permissions.isAllowed(auditor, "jobs.update"));
         assertFalse(permissions.isAllowed(auditor, "users.read"));

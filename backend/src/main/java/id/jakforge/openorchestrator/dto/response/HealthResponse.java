@@ -28,6 +28,7 @@ public record HealthResponse(String product, String status, String time, int con
             "jobs.kill",           // jawaban denyut membawa KillJob (BERSAMA StopJob) untuk job yang diminta dimatikan paksa
             "agent.triggers",      // GET /api/agent/triggers: jadwal yang bisa jalan di mesin agent
             "assistant.signin",    // Open Assistant masuk lewat dasbor (/assistant/connect + /api/auth/assistant)
+            "assistant.publish",   // token Open Assistant boleh POST /api/packages dan /api/libraries kalau peran penggunanya punya packages.create
             "folder.machines",     // V12: mesin didaftarkan per folder; hanya mesin terdaftar yang mengambil job folder itu
             "robots.resolution",   // V13: robots[] di login agent membawa resolutionWidth/Height/Depth
             "heartbeat.busyLocal", // V14: denyut v1/v2 boleh menyebut busyLocal; robot itu tidak diberi job

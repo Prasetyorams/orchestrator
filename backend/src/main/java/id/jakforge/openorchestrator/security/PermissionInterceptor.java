@@ -206,7 +206,9 @@ public class PermissionInterceptor implements HandlerInterceptor {
             requires(POST, "/api/queues/{name}/items", "queues.update"),
             requires(POST, "/api/queues/{name}/next", "queues.update"),
             requires(POST, "/api/queues/items/{id}/result", "queues.update"),
-            requires(DELETE, "/api/queues/items/{id}", "queues.delete"),
+            // Robot (executor, Open Assistant) cukup queues.update, hanya untuk butir NEW;
+            // pengguna tetap butuh queues.delete. QueueService yang memutuskan.
+            requires(DELETE, "/api/queues/items/{id}", "queues.delete", "queues.update"),
 
             // --- aset, termasuk kredensial ---
             requires(GET, "/api/assets", "assets.read"),

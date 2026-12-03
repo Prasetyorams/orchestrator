@@ -127,6 +127,19 @@ public class FolderAccessService {
     }
 
     /**
+     * Folder robot di balik sebuah token: robot job-nya (executor) atau robot
+     * Open Assistant itu. Yang dihitung penugasan ROBOTNYA, bukan hak orangnya:
+     * Administrator tidak perlu ditugaskan ke folder supaya robotnya bekerja di sana.
+     */
+    public Set<UUID> robotFolders(OpenOrchestratorPrincipal principal) {
+        if (principal.isExecutor()) return executorFolders(principal);
+        if (principal.isAssistant()) {
+            return folderRepository.findAssistantRobotFolderIds(principal.tenantId(), principal.assistantSessionId());
+        }
+        return Set.of();
+    }
+
+    /**
      * Executor sebuah job melihat folder tempat robotnya ditugaskan, ditambah
      * folder job-nya sendiri — seperti robot UiPath di foldernya.
      */

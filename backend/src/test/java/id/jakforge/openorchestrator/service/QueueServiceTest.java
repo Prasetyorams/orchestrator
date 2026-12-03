@@ -9,7 +9,6 @@ import id.jakforge.openorchestrator.repository.QueueRepository.AbandonedItem;
 import id.jakforge.openorchestrator.repository.QueueRepository.QueueItemSummary;
 import id.jakforge.openorchestrator.security.OpenOrchestratorPrincipal;
 import id.jakforge.openorchestrator.support.RecordingDatabase;
-import id.jakforge.openorchestrator.support.TestFolderAccess;
 import id.jakforge.openorchestrator.support.TestProperties;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -19,6 +18,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -40,8 +40,34 @@ class QueueServiceTest {
     private final OpenOrchestratorPrincipal executor =
             OpenOrchestratorPrincipal.executor(UUID.randomUUID(), TENANT, "R-01", JOB, UUID.randomUUID());
 
+    private static final UUID QUEUE_FOLDER = UUID.randomUUID();
+    private final OpenOrchestratorPrincipal assistant = new OpenOrchestratorPrincipal(UUID.randomUUID(), TENANT, "dina",
+            "Administrator", OpenOrchestratorPrincipal.Kind.USER, null, null, null, null, null, UUID.randomUUID(), null);
+
+    /** Folder robot di balik token, dan izin queues.delete pengguna; diatur tiap uji hapus. */
+    private Set<UUID> robotFolders = Set.of(QUEUE_FOLDER);
+    private boolean mayDelete = true;
+
+    private final FolderAccessService folderAccess = new FolderAccessService(null, (principal, permission) -> true) {
+        @Override
+        public Set<UUID> robotFolders(OpenOrchestratorPrincipal principal) {
+            return robotFolders;
+        }
+    };
+
     private QueueService service(QueueItemSummary item, List<AbandonedItem> abandoned) {
         QueueRepository queues = new QueueRepository(database) {
+            @Override
+            public Optional<UUID> findFolderId(UUID tenantId, String queueName) {
+                return Optional.of(QUEUE_FOLDER);
+            }
+
+            @Override
+            public int deleteItem(UUID tenantId, UUID itemId) {
+                super.deleteItem(tenantId, itemId);
+                return 1;
+            }
+
             @Override
             public Optional<QueueItemSummary> findItemSummary(UUID tenantId, UUID itemId) {
                 return Optional.ofNullable(item);
@@ -53,7 +79,8 @@ class QueueServiceTest {
                 return abandoned;
             }
         };
-        return new QueueService(queues, new AlertRepository(database), TestFolderAccess.permitAll(),
+        return new QueueService(queues, new AlertRepository(database), folderAccess,
+                (principal, permission) -> !"queues.delete".equals(permission) || mayDelete,
                 TestProperties.defaults(), event -> { });
     }
 
@@ -96,6 +123,41 @@ class QueueServiceTest {
         assertEquals(HttpStatus.CONFLICT, error.status());
         assertEquals(QueueService.ITEM_NOT_IN_PROGRESS, error.errorCode());
         assertTrue(database.statementsContaining("UPDATE queue_items").isEmpty());
+    }
+
+    @Test
+    @DisplayName("hapus butir oleh robot: hanya yang NEW, dan hanya di folder robotnya")
+    void robotDeletesOnlyNewItems() {
+        for (OpenOrchestratorPrincipal robot : List.of(executor, assistant)) {
+            mayDelete = false;
+            service(item("NEW", null)).deleteItem(robot, ITEM);
+        }
+        assertEquals(2, database.statementsContaining("DELETE FROM queue_items").size());
+
+        for (String status : List.of("IN_PROGRESS", "SUCCESSFUL", "FAILED", "RETRIED", "ABANDONED")) {
+            ApiException error = assertThrows(ApiException.class,
+                    () -> service(item(status, null)).deleteItem(executor, ITEM));
+            assertEquals(HttpStatus.CONFLICT, error.status());
+            assertEquals(QueueService.ITEM_NOT_NEW, error.errorCode());
+            assertEquals(status, error.state());
+        }
+
+        robotFolders = Set.of(UUID.randomUUID());
+        assertEquals(HttpStatus.NOT_FOUND, assertThrows(ApiException.class,
+                () -> service(item("NEW", null)).deleteItem(assistant, ITEM)).status(), "antrean folder lain");
+        assertEquals(2, database.statementsContaining("DELETE FROM queue_items").size(), "penolakan tidak menghapus");
+    }
+
+    @Test
+    @DisplayName("hapus butir oleh pengguna: tetap butuh queues.delete, status apa pun")
+    void userDeleteUnchanged() {
+        service(item("SUCCESSFUL", null)).deleteItem(user, ITEM);
+        assertEquals(1, database.statementsContaining("DELETE FROM queue_items").size());
+
+        mayDelete = false;
+        assertEquals(HttpStatus.FORBIDDEN, assertThrows(ApiException.class,
+                () -> service(item("NEW", null)).deleteItem(user, ITEM)).status());
+        assertEquals(1, database.statementsContaining("DELETE FROM queue_items").size());
     }
 
     @Test

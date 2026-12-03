@@ -109,6 +109,17 @@ public class FolderRepository {
                 """, (rs, rowNumber) -> rs.getObject(1), tenantId, robotId));
     }
 
+    /** Folder tempat robot sebuah sambungan Open Assistant ditugaskan. */
+    public Set<UUID> findAssistantRobotFolderIds(UUID tenantId, UUID assistantSessionId) {
+        return toUuidSet(database.query("""
+                SELECT fr.folder_id
+                  FROM assistant_sessions s
+                  JOIN robots r ON r.tenant_id = s.tenant_id AND r.name = s.robot_name
+                  JOIN folder_robots fr ON fr.tenant_id = r.tenant_id AND fr.robot_id = r.id
+                 WHERE s.tenant_id = ? AND s.id = ?
+                """, (rs, rowNumber) -> rs.getObject(1), tenantId, assistantSessionId));
+    }
+
     /** Folder tempat seorang pengguna ditugaskan. */
     public Set<UUID> findAssignedFolderIds(UUID tenantId, UUID userId) {
         return toUuidSet(database.query("""

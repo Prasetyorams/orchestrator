@@ -20,6 +20,8 @@ import id.jakforge.openorchestrator.repository.QueueRepository.AbandonedItem;
 import id.jakforge.openorchestrator.repository.QueueRepository.QueueItemSummary;
 import id.jakforge.openorchestrator.repository.QueueRepository.QueueSettings;
 import id.jakforge.openorchestrator.security.OpenOrchestratorPrincipal;
+import id.jakforge.openorchestrator.security.PermissionChecker;
+import id.jakforge.openorchestrator.security.Permissions;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
@@ -51,12 +53,16 @@ public class QueueService {
     /** errorCode: Executor melaporkan butir yang dipegang job lain. */
     public static final String ITEM_HELD_BY_OTHER_JOB = "QUEUE_ITEM_HELD_BY_OTHER_JOB";
 
+    /** errorCode: robot menghapus butir yang sudah diambil atau sudah selesai. */
+    public static final String ITEM_NOT_NEW = "QUEUE_ITEM_NOT_NEW";
+
     private static final String ITEM_NOT_FOUND = "Butir antrean tidak ada.";
     private static final String ALERT_SOURCE = "queues";
 
     private final QueueRepository queueRepository;
     private final AlertRepository alertRepository;
     private final FolderAccessService folderAccessService;
+    private final PermissionChecker permissionChecker;
     private final OpenOrchestratorProperties properties;
     private final ApplicationEventPublisher events;
 
@@ -243,10 +249,38 @@ public class QueueService {
         return duration.toMinutes() + " menit";
     }
 
-    public void deleteItem(OpenOrchestratorPrincipal principal, String itemId) {
-        if (queueRepository.deleteItem(principal.tenantId(), parseItemId(itemId)) == 0) {
-            throw ApiException.notFound(ITEM_NOT_FOUND);
+    /**
+     * Hapus satu butir.
+     *
+     * <p>Pengguna: butir apa pun, dengan izin queues.delete. Robot — token
+     * executor dan Open Assistant, activity Delete Queue Items — cukup
+     * queues.update, tetapi hanya butir yang masih NEW dan hanya di antrean
+     * folder robotnya: butir yang sedang diproses atau sudah selesai adalah
+     * pekerjaan dan catatan robot lain.
+     */
+    @Transactional
+    public void deleteItem(OpenOrchestratorPrincipal principal, String itemIdText) {
+        UUID tenantId = principal.tenantId();
+        boolean robot = principal.isExecutor() || principal.isAssistant();
+
+        if (!robot) permissionChecker.require(principal, Permissions.of(Permissions.QUEUES, Permissions.DELETE));
+
+        UUID itemId = parseItemId(itemIdText);
+
+        if (robot) {
+            // Barisnya terkunci sampai terhapus: robot lain tidak bisa mengambilnya di antaranya.
+            QueueItemSummary item = queueRepository.findItemSummary(tenantId, itemId)
+                    .filter(found -> queueRepository.findFolderId(tenantId, found.queueName())
+                            .filter(folderAccessService.robotFolders(principal)::contains).isPresent())
+                    .orElseThrow(() -> ApiException.notFound(ITEM_NOT_FOUND));
+
+            if (!QueueItemStatus.NEW.name().equals(item.status())) {
+                throw ApiException.conflict("Robot hanya boleh menghapus butir yang masih NEW (statusnya "
+                        + item.status() + ").").withCode(ITEM_NOT_NEW).withState(item.status());
+            }
         }
+
+        if (queueRepository.deleteItem(tenantId, itemId) == 0) throw ApiException.notFound(ITEM_NOT_FOUND);
     }
 
     private static UUID parseItemId(String itemId) {

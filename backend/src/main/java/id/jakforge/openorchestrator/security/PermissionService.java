@@ -53,12 +53,15 @@ public class PermissionService implements PermissionChecker {
      * peran pemiliknya: Open Assistant seorang Auditor tidak mendapat
      * robots.update hanya karena masuk lewat sini.
      *
+     * <p>packages.create: Studio di PC yang sama memakai sesi ini untuk
+     * Terbitkan (issue #19). Menghapus paket tetap lewat dasbor.
+     *
      * <p>Token itu tersimpan di PC; Administrator yang menyambungkan Open
      * Assistant tidak boleh meninggalkan token pengelola penyewa di sana.
      */
     static final List<String> ASSISTANT_PERMISSIONS = List.of(
             "robots.read", "robots.update", "jobs.read", "jobs.create", "jobs.update",
-            "processes.read", "packages.read", "triggers.read", "logs.create",
+            "processes.read", "packages.read", "packages.create", "triggers.read", "logs.create",
             "assets.read", "queues.read", "queues.update", "buckets.read", "buckets.update");
 
     private final UserRepository userRepository;

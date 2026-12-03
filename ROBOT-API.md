@@ -234,9 +234,7 @@ dengan nama prosesnya atau jumlah job-nya.
 
 ### Antrean — butir dipegang job (V15)
 
-> **NONAKTIF SEMENTARA sejak 14 Okt 2026.** Seluruh `/api/queues/*` dan `/api/buckets/*` menjawab
-> `404` (bukan 403), dan `queues.jobRelease` tidak ada di `/api/health`. Kontrak di bawah tetap berlaku
-> begitu diaktifkan lagi. Lihat Bagian 4, "Antrean dan ember penyimpanan dinonaktifkan sementara".
+> Antrean **aktif lagi** sejak V25 (2 Des 2026). `/api/buckets/*` masih nonaktif (`404`).
 
 `POST /api/queues/{q}/next` dan `POST /api/queues/items/{id}/result` — badannya tidak berubah.
 
@@ -256,6 +254,18 @@ dengan nama prosesnya atau jumlah job-nya.
 - Butir `NEW` hasil pelepasan tetap dihitung "menunggu" untuk penolakan kembar; sesudah
   `ABANDONED`, referensinya boleh ditambahkan lagi.
 
+`DELETE /api/queues/items/{id}` (activity Delete Queue Items, Des 2026)
+
+| Token | Yang boleh dihapus |
+|---|---|
+| Executor, Open Assistant | hanya butir `NEW`, hanya di antrean folder tempat robotnya ditugaskan (executor: ditambah folder job-nya). Izinnya `queues.update` |
+| Pengguna | status apa pun, dengan izin `queues.delete` (tidak berubah) |
+
+Penolakan untuk robot:
+- butir yang tidak `NEW`: `409 {"errorCode": "QUEUE_ITEM_NOT_NEW", "state": "IN_PROGRESS"}`, dan butirnya
+  tidak dihapus;
+- butir yang tidak ada, atau di antrean folder lain: `404`.
+
 ### Endpoint lain
 
 | Endpoint | Dipakai oleh |
@@ -264,7 +274,7 @@ dengan nama prosesnya atau jumlah job-nya.
 | `POST /api/packages`, `GET /api/processes`, `POST /api/jobs` | Studio (Terbitkan, Start Job) |
 | `GET /api/jobs/{id}`, `GET /api/jobs?state=` | Activity Start Job, rekonsiliasi agent v1 |
 | `GET /api/assets/{nama}/value`, `GET /api/credentials/{nama}/value` | Activity Get Asset / Credential |
-| `POST /api/queues/{q}/items`, `…/next`, `POST /api/queues/items/{id}/result` | Activity antrean — **nonaktif sementara (404)** |
+| `POST /api/queues/{q}/items`, `…/next`, `POST /api/queues/items/{id}/result`, `DELETE /api/queues/items/{id}` | Activity antrean |
 
 ### Izin akun robot v1
 
@@ -546,7 +556,8 @@ Diberikan di jawaban klaim; diteruskan agent ke Executor (berkas ber-ACL atau pi
 argumen atau variabel lingkungan). Dipakai activities untuk endpoint v1 atas nama robotnya:
 
 - izin: `assets.read`, `queues.read`, `queues.update`, `buckets.read`, `buckets.update`,
-  `jobs.read`, `jobs.create`, `processes.read`, `logs.create` — tidak lebih;
+  `jobs.read`, `jobs.create`, `processes.read`, `logs.create` — tidak lebih. Menghapus butir antrean
+  cukup `queues.update`, hanya untuk butir `NEW` (Bagian 1, "Antrean");
 - folder: folder tempat robotnya ditugaskan, ditambah folder job-nya;
 - **berhenti berlaku begitu job selesai** (`401 ExecutorTokenExpired`, paling lambat 5 detik);
 - butir antrean yang diambilnya tercatat milik job itu dan dilepas kalau job berakhir FAULTED/STOPPED
@@ -1579,6 +1590,62 @@ dan tidak ada untuk mesin lain), `command` untuk Stop/Kill/Pause/Resume, `settin
 
 **Belum** diuji dengan Robot Agent sungguhan, dan belum di jaringan bank.
 
+## Balasan untuk tim robot (3 Des 2026)
+
+Membalas issue #17 (Delete Queue Items) dan issue #19 (Studio mewarisi sambungan Open Assistant).
+
+### 1. Delete Queue Items (#17): sudah dibuat
+
+Sesuai kesepakatan: token executor dan Open Assistant hanya boleh menghapus butir `NEW` di antrean
+folder robotnya; status lain `409 QUEUE_ITEM_NOT_NEW`. Kontraknya ada di Bagian 1, "Antrean — butir
+dipegang job". Sudah diuji di server uji dengan token executor dan Open Assistant, dan **sudah
+di-deploy** (3 Des 2026).
+
+### 2. Machine key, login, dan publish (#19): keputusan kami
+
+| Keadaan Open Assistant | License type | Publish ke Orchestrator |
+|---|---|---|
+| Tersambung lewat **machine key** saja | **Unattended** | **Tidak bisa** (`403`, seperti sekarang) |
+| Machine key **dan** login lewat portal | keduanya aktif bersamaan | Bisa, sebagai pengguna yang login |
+| Login lewat portal saja | — | Bisa, sebagai pengguna yang login |
+
+Jadi usulan publish lewat machine key (poin 1 di #19) **tidak kami buat**. Publish selalu atas nama
+orang yang login.
+
+**Yang kami minta di Open Assistant dan Open Studio:**
+1. Sesudah tersambung lewat machine key, Open Assistant menampilkan license type **Unattended**.
+2. **Opsi login tetap tersedia** walau sudah tersambung lewat machine key. Login tidak memutus
+   machine key, dan sebaliknya.
+3. Publish mewajibkan login lewat portal Orchestrator (alur "Masuk lewat dasbor", Bagian 5). Sesudah
+   login, **Open Assistant dan Open Studio di PC itu otomatis ikut login**, tanpa popup username dan
+   sandi.
+4. Kalau baru tersambung lewat machine key, tombol Publish mengarahkan pengguna ke login itu.
+
+**Yang sudah siap di server** (diuji 3 Des, satu mesin memakai machine key dan login sekaligus):
+- Denyut Robot Agent dan denyut Open Assistant sama-sama diterima. Robotnya dua dan terpisah: robot
+  Unattended milik mesin, dan robot Attended `{username}-{komputer}` milik pengguna.
+- Dengan token hasil login: `GET /api/packages`, `GET /api/libraries`, nilai aset dan kredensial,
+  activity antrean, serta Start Job sudah diterima. Jadi Run/Debug (F5) bisa memakai sesi login itu.
+
+**Publish dengan token hasil login: sudah dibuka dan di-deploy** (3 Des 2026).
+- `POST /api/packages` (JSON maupun multipart) dan `POST /api/libraries` menerima token Open Assistant
+  kalau peran penggunanya punya `packages.create`. Tanpa izin itu: `403`.
+- `publishedBy` berisi username yang login.
+- Versi yang sudah ada tetap `409 PACKAGE_VERSION_EXISTS`. Menghapus paket tetap hanya lewat dasbor.
+- Penanda di `/api/health`: `assistant.publish`. Tanpa penanda itu servernya masih versi lama, jadi
+  Studio memakai login username dan sandi seperti sekarang.
+
+**Penting saat Studio dan Open Assistant berbagi satu sesi:** refresh token berotasi (5.3). Refresh
+token lama yang dipakai lagi dianggap dicuri, dan **seluruh sesi dicabut**. Jadi:
+- hanya **satu** proses yang boleh memanggil `/api/auth/assistant/refresh`; sarannya Open Assistant.
+  Studio cukup membaca token akses terbaru;
+- kalau keduanya harus bisa memperbarui, pakai kunci antarproses dan baca ulang token tersimpan
+  sesudah kuncinya didapat;
+- `401 AssistantSessionRevoked` berarti keduanya sudah logout, jadi minta login lagi.
+
+**Run/Debug lewat machine key saja** (poin 3 di #19) belum kami putuskan. Kabari kalau masih
+diperlukan setelah F5 bisa memakai sesi login.
+
 ## Balasan untuk tim robot (2 Des 2026 sore)
 
 Membalas komentar tim robot di #15, #16, #17, dan #18 (2 Des, 15:37 WIB), serta commit Studio
@@ -2076,7 +2143,7 @@ Open Assistant                    Peramban / dasbor                       Orches
 - Token pengguna biasa (`Authorization: Bearer`), berlaku **1 jam**, membawa id sambungannya.
   Sambungan yang dicabut memutusnya **seketika**: `401 errorCode: AssistantSessionRevoked`.
 - Izinnya = izin peran pengguna yang juga termasuk pekerjaan robot attended: `robots.read`,
-  `robots.update` (denyut), `jobs.read`/`create`/`update`, `processes.read`, `packages.read`,
+  `robots.update` (denyut), `jobs.read`/`create`/`update`, `processes.read`, `packages.read`/`create`,
   `triggers.read` (halaman Jadwal), `logs.create`, `assets.read`, `queues.read`/`update`,
   `buckets.read`/`update`. Administrator pun tidak mendapat izin mengelola penyewa lewat token
   ini. Endpoint untuk orang hanya bisa dibaca (`GET /api/auth/me`, folder); mengubah profil
