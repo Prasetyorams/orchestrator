@@ -35,9 +35,9 @@ export function SubTabs({ items }: { items: SubTab[] }) {
             href={item.href}
             aria-current={active ? "page" : undefined}
             className={cn(
-              "whitespace-nowrap border-b-2 px-3 py-2 text-sm transition",
+              "whitespace-nowrap border-b-2 px-3 py-2 text-sm font-bold transition",
               active
-                ? "border-brand font-medium text-brand"
+                ? "border-brand text-brand"
                 : "border-transparent text-muted hover:border-slate-300 hover:text-ink",
             )}
           >

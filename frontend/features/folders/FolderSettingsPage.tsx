@@ -69,9 +69,9 @@ function SettingsContent({ folder }: { folder: FolderNode }) {
             onClick={() => setTab(x.code)}
             aria-current={tab === x.code ? "page" : undefined}
             className={cn(
-              "-mb-px whitespace-nowrap border-b-2 px-3 py-2 text-sm transition",
+              "-mb-px whitespace-nowrap border-b-2 px-3 py-2 text-sm font-bold transition",
               tab === x.code
-                ? "border-brand font-medium text-brand"
+                ? "border-brand text-brand"
                 : "border-transparent text-muted hover:border-slate-300 hover:text-ink",
             )}
           >

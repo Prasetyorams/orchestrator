@@ -39,9 +39,9 @@ export function NavBar() {
             href={tab.href}
             aria-current={active ? "page" : undefined}
             className={cn(
-              "flex shrink-0 items-center gap-2 whitespace-nowrap border-b-[3px] px-3 pt-[3px] text-sm transition",
+              "flex shrink-0 items-center gap-2 whitespace-nowrap border-b-[3px] px-3 pt-[3px] text-sm font-bold transition",
               active
-                ? "border-brand font-semibold text-brand"
+                ? "border-brand text-brand"
                 : "border-transparent text-ink/80 hover:bg-slate-50 hover:text-ink",
             )}
           >
