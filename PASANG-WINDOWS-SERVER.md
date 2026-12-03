@@ -13,7 +13,7 @@ Untuk server Linux dengan Docker, lihat [DEPLOY.md](DEPLOY.md).
 **Susun paketnya:**
 
 ```
-node tools\windows-server\susun-paket.mjs
+node tools\windows-server\build-package.mjs
 ```
 
 Membangun jar backend (`mvn package`) dan dasbor (`npm run build`), lalu

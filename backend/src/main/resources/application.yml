@@ -188,4 +188,4 @@ management:
 
 logging:
   level:
-    id.jakforge.openorchestrator: INFO
+    com.openorchestrator: INFO

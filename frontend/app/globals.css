@@ -189,9 +189,9 @@ body {
 /* Baris tab yang bisa digeser di layar sempit, tanpa bilah gulir yang
    menutupi garis bawah tab aktif. Geser dengan jari atau roda tetikus tetap
    bekerja; yang hilang hanya batangnya. */
-.tanpa-bilah-gulir {
+.no-scrollbar {
   scrollbar-width: none;
 }
-.tanpa-bilah-gulir::-webkit-scrollbar {
+.no-scrollbar::-webkit-scrollbar {
   display: none;
 }

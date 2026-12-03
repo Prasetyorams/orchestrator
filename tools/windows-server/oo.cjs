@@ -46,35 +46,35 @@ const ROOT = __dirname;
 const DATA = path.join(ROOT, "data");
 const LOG = path.join(ROOT, "log");
 const BACKEND_ENV = path.join(DATA, "backend.env");
-const DASBOR_ENV = path.join(DATA, "dasbor.env");
+const DASHBOARD_ENV = path.join(DATA, "dasbor.env");
 const HTTPS_ENV = path.join(DATA, "https.env");
 
-const TUGAS = {
+const TASKS = {
   backend: "OpenOrchestrator\\Backend",
   dasbor: "OpenOrchestrator\\Dasbor",
   gerbang: "OpenOrchestrator\\Gerbang",
 };
 
 // Gerbang hanya ikut kalau HTTPS dipasang ('oo https').
-function adaHttps() {
+function hasHttps() {
   return fs.existsSync(HTTPS_ENV);
 }
 
-function tugasAktif() {
-  return Object.keys(TUGAS).filter((n) => n !== "gerbang" || adaHttps());
+function isTaskActive() {
+  return Object.keys(TASKS).filter((n) => n !== "gerbang" || hasHttps());
 }
 
 // SID, bukan nama: "Administrators" bernama lain di Windows berbahasa lain.
 const SID_ADMIN = "*S-1-5-32-544";
 const SID_SYSTEM = "*S-1-5-18";
 
-function gagal(pesan) {
-  console.error("\nGAGAL: " + pesan);
+function failed(message) {
+  console.error("\nGAGAL: " + message);
   process.exit(1);
 }
 
-function info(pesan) {
-  console.log(pesan);
+function info(message) {
+  console.log(message);
 }
 
 // ---------------------------------------------------------------- berkas .env
@@ -83,48 +83,48 @@ function info(pesan) {
 // ini: berkas yang sama dibaca Spring Boot sebagai .properties dan Node lewat
 // --env-file, jadi nilai tidak boleh diberi tanda kutip dan tidak boleh
 // memuat garis miring terbalik.
-function bacaEnv(berkas) {
-  const hasil = {};
-  for (const baris of fs.readFileSync(berkas, "utf8").replace(/^\uFEFF/, "").split(/\r?\n/)) {
-    const t = baris.trim();
+function readEnv(file) {
+  const result = {};
+  for (const row of fs.readFileSync(file, "utf8").replace(/^\uFEFF/, "").split(/\r?\n/)) {
+    const t = row.trim();
     if (!t || t.startsWith("#")) continue;
     const i = t.indexOf("=");
-    if (i > 0) hasil[t.slice(0, i).trim()] = t.slice(i + 1).trim();
+    if (i > 0) result[t.slice(0, i).trim()] = t.slice(i + 1).trim();
   }
-  return hasil;
+  return result;
 }
 
 // Mengganti nilai satu kunci (atau menambahkannya di akhir); komentar dan
 // baris lain dibiarkan. nilai null menghapus barisnya.
-function ubahEnv(berkas, kunci, nilai) {
-  const baris = fs.readFileSync(berkas, "utf8").replace(/^﻿/, "").split(/\r?\n/);
-  const i = baris.findIndex((b) => b.trim().startsWith(kunci + "="));
-  if (nilai === null) {
-    if (i >= 0) baris.splice(i, 1);
+function updateEnv(file, itemKey, value) {
+  const row = fs.readFileSync(file, "utf8").replace(/^﻿/, "").split(/\r?\n/);
+  const i = row.findIndex((b) => b.trim().startsWith(itemKey + "="));
+  if (value === null) {
+    if (i >= 0) row.splice(i, 1);
   } else if (i >= 0) {
-    baris[i] = kunci + "=" + nilai;
+    row[i] = itemKey + "=" + value;
   } else {
-    while (baris.length && baris[baris.length - 1].trim() === "") baris.pop();
-    baris.push(kunci + "=" + nilai, "");
+    while (row.length && row[row.length - 1].trim() === "") row.pop();
+    row.push(itemKey + "=" + value, "");
   }
-  fs.writeFileSync(berkas, baris.join("\r\n"));
+  fs.writeFileSync(file, row.join("\r\n"));
 }
 
-function acak(byte) {
+function randomSecret(byte) {
   // base64url: aman di SQL, di .properties, dan di baris perintah.
   return crypto.randomBytes(byte).toString("base64url");
 }
 
-function garisMiring(p) {
+function toForwardSlashes(p) {
   return p.replace(/\\/g, "/");
 }
 
-function siapkanEnv() {
+function prepareEnv() {
   fs.mkdirSync(DATA, { recursive: true });
   fs.mkdirSync(LOG, { recursive: true });
 
   if (!fs.existsSync(BACKEND_ENV)) {
-    const isi = [
+    const content = [
       "# Setelan backend OpenOrchestrator di server ini. Dibuat oleh 'oo pasang'",
       "# pada " + new Date().toISOString().slice(0, 10) + ".",
       "#",
@@ -136,10 +136,10 @@ function siapkanEnv() {
       "",
       "DB_URL=jdbc:postgresql://localhost:5432/openorchestrator",
       "DB_USER=openorchestrator",
-      "DB_PASSWORD=" + acak(24),
+      "DB_PASSWORD=" + randomSecret(24),
       "",
       "# Penanda tangan token login. Mengubahnya mengeluarkan semua yang sedang masuk.",
-      "JWT_SECRET=" + acak(48),
+      "JWT_SECRET=" + randomSecret(48),
       "",
       "# Alamat dasbor seperti yang diketik pengguna di peramban. Asal pertama juga",
       "# dipakai untuk mengalihkan / dan /assistant/connect ke dasbor. Beberapa",
@@ -149,13 +149,13 @@ function siapkanEnv() {
       "# Kunci penyandian kredensial. Kalau membawa data dari mesin lain, kunci",
       "# dari mesin itu HARUS disalin ke sini sebelum backend pertama kali menyala;",
       "# kalau tidak ada, backend membuat kunci baru dan kredensial lama tak terbaca.",
-      "OPENORCHESTRATOR_SIGNING_KEY=" + garisMiring(path.join(DATA, "signing.key")),
+      "OPENORCHESTRATOR_SIGNING_KEY=" + toForwardSlashes(path.join(DATA, "signing.key")),
       "",
       "OPENORCHESTRATOR_TZ=Asia/Jakarta",
       "SERVER_PORT=8080",
       "",
     ].join("\r\n");
-    fs.writeFileSync(BACKEND_ENV, isi);
+    fs.writeFileSync(BACKEND_ENV, content);
     info("  dibuat   data\\backend.env (sandi basis data dan JWT_SECRET acak)");
   } else {
     info("  ada      data\\backend.env — dipakai apa adanya");
@@ -163,14 +163,14 @@ function siapkanEnv() {
 
   // Pemasang Robot Agent untuk pembaruan otomatis (V26): berkas di folder data,
   // bukan di basis data. backend.env lama belum menyebutnya.
-  if (!bacaEnv(BACKEND_ENV).OPENORCHESTRATOR_UPDATES_DIR) {
-    ubahEnv(BACKEND_ENV, "OPENORCHESTRATOR_UPDATES_DIR", garisMiring(path.join(DATA, "agent-updates")));
+  if (!readEnv(BACKEND_ENV).OPENORCHESTRATOR_UPDATES_DIR) {
+    updateEnv(BACKEND_ENV, "OPENORCHESTRATOR_UPDATES_DIR", toForwardSlashes(path.join(DATA, "agent-updates")));
     info("  diisi    OPENORCHESTRATOR_UPDATES_DIR=data\\agent-updates (pemasang Robot Agent)");
   }
 
-  const be = bacaEnv(BACKEND_ENV);
-  if (!fs.existsSync(DASBOR_ENV)) {
-    const isi = [
+  const be = readEnv(BACKEND_ENV);
+  if (!fs.existsSync(DASHBOARD_ENV)) {
+    const content = [
       "# Setelan dasbor OpenOrchestrator (node --env-file). Tidak berisi rahasia.",
       "",
       "PORT=3000",
@@ -181,7 +181,7 @@ function siapkanEnv() {
       "NODE_ENV=production",
       "",
     ].join("\r\n");
-    fs.writeFileSync(DASBOR_ENV, isi);
+    fs.writeFileSync(DASHBOARD_ENV, content);
     info("  dibuat   data\\dasbor.env");
   } else {
     info("  ada      data\\dasbor.env — dipakai apa adanya");
@@ -194,103 +194,103 @@ function siapkanEnv() {
   }
 }
 
-function kunciFolderData() {
+function lockDataFolder() {
   // Hanya Administrator dan SYSTEM (akun yang menjalankan tugas). Warisan izin
   // dari C:\ diputus; kalau tidak, grup Users ikut bisa membaca sandinya.
   const r = spawnSync("icacls", [DATA, "/inheritance:r", "/grant:r",
     SID_ADMIN + ":(OI)(CI)F", SID_SYSTEM + ":(OI)(CI)F", "/T", "/Q"], { encoding: "utf8" });
-  if (r.status !== 0) gagal("icacls tidak bisa membatasi izin folder data:\n" + (r.stdout || "") + (r.stderr || ""));
+  if (r.status !== 0) failed("icacls tidak bisa membatasi izin folder data:\n" + (r.stdout || "") + (r.stderr || ""));
   info("  izin     data\\ hanya untuk Administrators dan SYSTEM");
 }
 
 // ------------------------------------------------------------ alamat program
 
-function cariProgram(nama, kandidat) {
-  for (const k of kandidat) if (k && fs.existsSync(k)) return k;
-  const r = spawnSync("where", [nama], { encoding: "utf8" });
+function findProgram(name, options) {
+  for (const k of options) if (k && fs.existsSync(k)) return k;
+  const r = spawnSync("where", [name], { encoding: "utf8" });
   if (r.status === 0) return r.stdout.split(/\r?\n/)[0].trim();
   return null;
 }
 
 function javaExe() {
-  return cariProgram("java.exe", [
+  return findProgram("java.exe", [
     path.join(ROOT, "runtime", "java", "bin", "java.exe"),
     process.env.JAVA_HOME && path.join(process.env.JAVA_HOME, "bin", "java.exe"),
   ]);
 }
 
 function nodeExe() {
-  const portabel = path.join(ROOT, "runtime", "node", "node.exe");
-  return fs.existsSync(portabel) ? portabel : process.execPath;
+  const isPortable = path.join(ROOT, "runtime", "node", "node.exe");
+  return fs.existsSync(isPortable) ? isPortable : process.execPath;
 }
 
-function pgBin(nama) {
+function pgBin(name) {
   const pf = process.env.ProgramFiles || "C:\\Program Files";
-  return cariProgram(nama + ".exe", [
-    path.join(ROOT, "runtime", "pgsql", "bin", nama + ".exe"),
-    path.join(pf, "PostgreSQL", "17", "bin", nama + ".exe"),
+  return findProgram(name + ".exe", [
+    path.join(ROOT, "runtime", "pgsql", "bin", name + ".exe"),
+    path.join(pf, "PostgreSQL", "17", "bin", name + ".exe"),
   ]);
 }
 
-function jarBackend() {
+function backendJar() {
   const folder = path.join(ROOT, "backend");
   const jar = fs.existsSync(folder) && fs.readdirSync(folder).find((f) => /^openorchestrator-.*\.jar$/.test(f));
   return jar ? path.join(folder, jar) : null;
 }
 
-function dbDariUrl(url) {
+function parseDatabaseUrl(url) {
   const m = /^jdbc:postgresql:\/\/([^/:?]+)(?::(\d+))?\/([^?]+)/.exec(url || "");
-  if (!m) gagal("DB_URL di data\\backend.env tidak berbentuk jdbc:postgresql://host:port/nama: " + url);
+  if (!m) failed("DB_URL di data\\backend.env tidak berbentuk jdbc:postgresql://host:port/nama: " + url);
   return { host: m[1], port: m[2] || "5432", nama: m[3] };
 }
 
 // ------------------------------------------------------------ pemeriksaan awal
 
-function periksaPrasyarat() {
+function checkPrerequisites() {
   const java = javaExe();
-  if (!java) gagal("Java tidak ditemukan. Pasang Eclipse Temurin JDK 25 (centang 'Add to PATH'),\n"
+  if (!java) failed("Java tidak ditemukan. Pasang Eclipse Temurin JDK 25 (centang 'Add to PATH'),\n"
     + "atau ekstrak versi ZIP-nya ke runtime\\java.");
   const v = spawnSync(java, ["-version"], { encoding: "utf8" });
   const m = /version "(\d+)/.exec((v.stderr || "") + (v.stdout || ""));
-  if (!m || Number(m[1]) < 25) gagal("Backend butuh Java 25 atau lebih baru; yang ditemukan: "
+  if (!m || Number(m[1]) < 25) failed("Backend butuh Java 25 atau lebih baru; yang ditemukan: "
     + (m ? m[1] : "tidak diketahui") + " (" + java + ")");
   info("  java     " + m[1] + "  " + java);
 
-  const [mayor] = process.versions.node.split(".").map(Number);
-  if (mayor < 22) gagal("Butuh Node.js 22 atau lebih baru; yang berjalan: " + process.versions.node);
+  const [major] = process.versions.node.split(".").map(Number);
+  if (major < 22) failed("Butuh Node.js 22 atau lebih baru; yang berjalan: " + process.versions.node);
   info("  node     " + process.versions.node + "  " + nodeExe());
 
-  const jar = jarBackend();
-  if (!jar) gagal("Tidak ada openorchestrator-*.jar di folder backend\\.");
+  const jar = backendJar();
+  if (!jar) failed("Tidak ada openorchestrator-*.jar di folder backend\\.");
   info("  backend  " + path.relative(ROOT, jar));
 
   for (const p of ["dasbor\\server.js", "dasbor\\.next\\static", "dasbor\\public"]) {
-    if (!fs.existsSync(path.join(ROOT, p))) gagal("Folder dasbor tidak lengkap: " + p + " tidak ada.\n"
-      + "Susun ulang paketnya di laptop dengan susun-paket.mjs.");
+    if (!fs.existsSync(path.join(ROOT, p))) failed("Folder dasbor tidak lengkap: " + p + " tidak ada.\n"
+      + "Susun ulang paketnya di laptop dengan build-package.mjs.");
   }
   info("  dasbor   dasbor\\server.js");
 }
 
-function harusAdmin() {
+function requireAdmin() {
   if (spawnSync("net", ["session"], { stdio: "ignore" }).status !== 0) {
-    gagal("Jalankan dari Command Prompt 'Run as administrator'.");
+    failed("Jalankan dari Command Prompt 'Run as administrator'.");
   }
 }
 
 // ---------------------------------------------------------------- basis data
 
-function buatBasisData(superuser) {
-  const env = bacaEnv(BACKEND_ENV);
-  const db = dbDariUrl(env.DB_URL);
+function createDatabase(superuser) {
+  const env = readEnv(BACKEND_ENV);
+  const db = parseDatabaseUrl(env.DB_URL);
   const user = env.DB_USER || "openorchestrator";
   for (const [k, v] of [["DB_USER", user], ["nama basis data", db.nama]]) {
-    if (!/^[a-z_][a-z0-9_]*$/.test(v)) gagal(k + " hanya boleh huruf kecil, angka, dan _: " + v);
+    if (!/^[a-z_][a-z0-9_]*$/.test(v)) failed(k + " hanya boleh huruf kecil, angka, dan _: " + v);
   }
-  const sandi = (env.DB_PASSWORD || "").replace(/'/g, "''");
-  if (!sandi) gagal("DB_PASSWORD kosong di data\\backend.env.");
+  const password = (env.DB_PASSWORD || "").replace(/'/g, "''");
+  if (!password) failed("DB_PASSWORD kosong di data\\backend.env.");
 
   const psql = pgBin("psql");
-  if (!psql) gagal("psql tidak ditemukan. Pasang PostgreSQL 17, atau ekstrak versi ZIP-nya ke runtime\\pgsql.");
+  if (!psql) failed("psql tidak ditemukan. Pasang PostgreSQL 17, atau ekstrak versi ZIP-nya ke runtime\\pgsql.");
 
   // Sementara, di folder yang izinnya sudah dibatasi, dan dihapus begitu
   // selesai: sandinya tidak lewat baris perintah, yang bisa dibaca proses lain.
@@ -298,7 +298,7 @@ function buatBasisData(superuser) {
   fs.writeFileSync(sql, [
     "\\set ON_ERROR_STOP on",
     `SELECT 'CREATE ROLE ${user} LOGIN' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '${user}')\\gexec`,
-    `ALTER ROLE ${user} WITH LOGIN PASSWORD '${sandi}';`,
+    `ALTER ROLE ${user} WITH LOGIN PASSWORD '${password}';`,
     `SELECT 'CREATE DATABASE ${db.nama} OWNER ${user} ENCODING ''UTF8'' TEMPLATE template0'`
       + ` WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = '${db.nama}')\\gexec`,
     "",
@@ -309,7 +309,7 @@ function buatBasisData(superuser) {
   try {
     const r = spawnSync(psql, ["-h", db.host, "-p", db.port, "-U", superuser, "-d", "postgres", "-q", "-f", sql],
       { stdio: "inherit" });
-    if (r.status !== 0) gagal("psql gagal membuat user/basis data (kode " + r.status + ").");
+    if (r.status !== 0) failed("psql gagal membuat user/basis data (kode " + r.status + ").");
   } finally {
     fs.rmSync(sql, { force: true });
   }
@@ -317,8 +317,8 @@ function buatBasisData(superuser) {
 }
 
 function psqlUser() {
-  const env = bacaEnv(BACKEND_ENV);
-  const db = dbDariUrl(env.DB_URL);
+  const env = readEnv(BACKEND_ENV);
+  const db = parseDatabaseUrl(env.DB_URL);
   // PGPASSWORD lewat lingkungan proses anak, bukan argumen.
   return {
     db,
@@ -327,64 +327,64 @@ function psqlUser() {
   };
 }
 
-function pulihkan(dump) {
-  if (!dump || !fs.existsSync(dump)) gagal("Berkas cadangan tidak ditemukan: " + (dump || "(kosong)"));
-  if (berjalan("backend")) gagal("Backend sedang berjalan. Jalankan 'oo hentikan' dulu.");
+function restore(dump) {
+  if (!dump || !fs.existsSync(dump)) failed("Berkas cadangan tidak ditemukan: " + (dump || "(kosong)"));
+  if (isRunning("backend")) failed("Backend sedang berjalan. Jalankan 'oo hentikan' dulu.");
 
   const psql = pgBin("psql");
   const pgRestore = pgBin("pg_restore");
-  if (!psql || !pgRestore) gagal("psql/pg_restore tidak ditemukan.");
+  if (!psql || !pgRestore) failed("psql/pg_restore tidak ditemukan.");
   const k = psqlUser();
 
   // Hanya ke basis data kosong. Kalau backend sudah pernah menyala, Flyway
   // sudah membuat tabelnya dan pemulihan akan bentrok di tengah jalan.
   const n = spawnSync(psql, [...k.dasar, "-tAc",
     "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public'"], { env: k.env, encoding: "utf8" });
-  if (n.status !== 0) gagal("Tidak bisa masuk ke basis data dengan setelan di data\\backend.env:\n" + n.stderr);
+  if (n.status !== 0) failed("Tidak bisa masuk ke basis data dengan setelan di data\\backend.env:\n" + n.stderr);
   if (Number(n.stdout.trim()) > 0) {
-    gagal(`Basis data '${k.db.nama}' sudah berisi ${n.stdout.trim()} tabel. Pemulihan hanya ke basis data kosong:\n`
+    failed(`Basis data '${k.db.nama}' sudah berisi ${n.stdout.trim()} tabel. Pemulihan hanya ke basis data kosong:\n`
       + `hapus dan buat ulang dulu (DROP DATABASE ${k.db.nama}; lalu 'oo pasang' lagi), atau pakai basis data lain.`);
   }
 
   if (!fs.existsSync(path.join(DATA, "signing.key"))) {
-    gagal("data\\signing.key belum ada. Salin signing.key dari mesin asal cadangan ini dulu —\n"
+    failed("data\\signing.key belum ada. Salin signing.key dari mesin asal cadangan ini dulu —\n"
       + "tanpa kunci yang sama, semua kredensial di cadangan tidak bisa dibuka.");
   }
 
   info("  memulihkan " + dump + " …");
   const r = spawnSync(pgRestore, [...k.dasar, "--no-owner", "--no-privileges", "--exit-on-error", dump],
     { env: k.env, stdio: "inherit" });
-  if (r.status !== 0) gagal("pg_restore gagal (kode " + r.status + ").");
+  if (r.status !== 0) failed("pg_restore gagal (kode " + r.status + ").");
   info("  pulih    backend akan menjalankan migrasi yang belum ada saat menyala");
 }
 
 // ---------------------------------------------------------------- Windows
 
 function firewall() {
-  const be = bacaEnv(BACKEND_ENV);
-  const da = bacaEnv(DASBOR_ENV);
-  const semua = [["OpenOrchestrator API", be.SERVER_PORT || "8080"], ["OpenOrchestrator Dasbor", da.PORT || "3000"],
-    ["OpenOrchestrator HTTPS", adaHttps() ? bacaEnv(HTTPS_ENV).HTTPS_PORT || "8443" : ""]];
+  const be = readEnv(BACKEND_ENV);
+  const da = readEnv(DASHBOARD_ENV);
+  const all = [["OpenOrchestrator API", be.SERVER_PORT || "8080"], ["OpenOrchestrator Dasbor", da.PORT || "3000"],
+    ["OpenOrchestrator HTTPS", hasHttps() ? readEnv(HTTPS_ENV).HTTPS_PORT || "8443" : ""]];
   // Dengan HTTPS hanya port gerbang yang dibuka; backend dan dasbor cuma
   // mendengar di 127.0.0.1, dan aturan lamanya dihapus.
-  const buka = adaHttps() ? semua.slice(2) : semua.slice(0, 2);
-  for (const [nama] of semua.filter((a) => !buka.includes(a))) {
-    spawnSync("netsh", ["advfirewall", "firewall", "delete", "rule", "name=" + nama], { stdio: "ignore" });
+  const open = hasHttps() ? all.slice(2) : all.slice(0, 2);
+  for (const [name] of all.filter((a) => !open.includes(a))) {
+    spawnSync("netsh", ["advfirewall", "firewall", "delete", "rule", "name=" + name], { stdio: "ignore" });
   }
-  for (const [nama, port] of buka) {
-    const ada = spawnSync("netsh", ["advfirewall", "firewall", "show", "rule", "name=" + nama], { stdio: "ignore" }).status === 0;
-    if (ada) {
-      spawnSync("netsh", ["advfirewall", "firewall", "set", "rule", "name=" + nama, "new", "localport=" + port], { stdio: "ignore" });
+  for (const [name, port] of open) {
+    const existing = spawnSync("netsh", ["advfirewall", "firewall", "show", "rule", "name=" + name], { stdio: "ignore" }).status === 0;
+    if (existing) {
+      spawnSync("netsh", ["advfirewall", "firewall", "set", "rule", "name=" + name, "new", "localport=" + port], { stdio: "ignore" });
     } else {
-      const r = spawnSync("netsh", ["advfirewall", "firewall", "add", "rule", "name=" + nama, "dir=in", "action=allow",
+      const r = spawnSync("netsh", ["advfirewall", "firewall", "add", "rule", "name=" + name, "dir=in", "action=allow",
         "protocol=TCP", "localport=" + port], { encoding: "utf8" });
       if (r.status !== 0) {
-        info(`  PERINGATAN firewall: aturan '${nama}' (TCP ${port}) tidak bisa dibuat — mungkin diatur GPO.`);
+        info(`  PERINGATAN firewall: aturan '${name}' (TCP ${port}) tidak bisa dibuat — mungkin diatur GPO.`);
         info("             Minta tim IT membuka port masuk TCP " + port + ".");
         continue;
       }
     }
-    info(`  firewall TCP ${port} masuk diizinkan (${nama})`);
+    info(`  firewall TCP ${port} masuk diizinkan (${name})`);
   }
 }
 
@@ -392,18 +392,18 @@ function xml(s) {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
-function daftarkanTugas() {
+function registerTasks() {
   const node = nodeExe();
-  if (!adaHttps()) spawnSync("schtasks", ["/Delete", "/TN", TUGAS.gerbang, "/F"], { stdio: "ignore" });
-  for (const nama of tugasAktif()) {
-    const tn = TUGAS[nama];
+  if (!hasHttps()) spawnSync("schtasks", ["/Delete", "/TN", TASKS.gerbang, "/F"], { stdio: "ignore" });
+  for (const name of isTaskActive()) {
+    const tn = TASKS[name];
     // Lewat XML karena dua setelan bawaan schtasks /Create merusak layanan
     // yang berjalan terus: batas waktu 72 jam (lalu dimatikan) dan prioritas 7
     // (di bawah normal). Menyalakan ulang proses yang mati diurus penjaga
     // ('oo jalan'), bukan Task Scheduler.
-    const isi = `<?xml version="1.0" encoding="UTF-16"?>
+    const content = `<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
-  <RegistrationInfo><Description>OpenOrchestrator ${nama} (oo.cjs jalan ${nama})</Description></RegistrationInfo>
+  <RegistrationInfo><Description>OpenOrchestrator ${name} (oo.cjs jalan ${name})</Description></RegistrationInfo>
   <Triggers><BootTrigger><Enabled>true</Enabled></BootTrigger></Triggers>
   <Principals><Principal id="Author"><UserId>S-1-5-18</UserId><RunLevel>HighestAvailable</RunLevel></Principal></Principals>
   <Settings>
@@ -425,178 +425,178 @@ function daftarkanTugas() {
   <Actions Context="Author">
     <Exec>
       <Command>${xml(node)}</Command>
-      <Arguments>"${xml(path.join(ROOT, "oo.cjs"))}" jalan ${nama}</Arguments>
+      <Arguments>"${xml(path.join(ROOT, "oo.cjs"))}" jalan ${name}</Arguments>
       <WorkingDirectory>${xml(ROOT)}</WorkingDirectory>
     </Exec>
   </Actions>
 </Task>
 `;
-    const berkas = path.join(DATA, "tugas-" + nama + ".xml");
-    fs.writeFileSync(berkas, Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(isi.replace(/\n/g, "\r\n"), "utf16le")]));
+    const file = path.join(DATA, "tugas-" + name + ".xml");
+    fs.writeFileSync(file, Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(content.replace(/\n/g, "\r\n"), "utf16le")]));
     try {
-      const r = spawnSync("schtasks", ["/Create", "/TN", tn, "/XML", berkas, "/F"], { encoding: "utf8" });
-      if (r.status !== 0) gagal("schtasks tidak bisa mendaftarkan " + tn + ":\n" + (r.stdout || "") + (r.stderr || ""));
+      const r = spawnSync("schtasks", ["/Create", "/TN", tn, "/XML", file, "/F"], { encoding: "utf8" });
+      if (r.status !== 0) failed("schtasks tidak bisa mendaftarkan " + tn + ":\n" + (r.stdout || "") + (r.stderr || ""));
     } finally {
-      fs.rmSync(berkas, { force: true });
+      fs.rmSync(file, { force: true });
     }
     info(`  tugas    ${tn} (saat server menyala, akun SYSTEM)`);
   }
 }
 
-function mulai() {
-  for (const nama of tugasAktif()) {
-    const r = spawnSync("schtasks", ["/Run", "/TN", TUGAS[nama]], { encoding: "utf8" });
-    if (r.status !== 0) gagal("schtasks /Run " + TUGAS[nama] + ":\n" + (r.stdout || "") + (r.stderr || ""));
+function start() {
+  for (const name of isTaskActive()) {
+    const r = spawnSync("schtasks", ["/Run", "/TN", TASKS[name]], { encoding: "utf8" });
+    if (r.status !== 0) failed("schtasks /Run " + TASKS[name] + ":\n" + (r.stdout || "") + (r.stderr || ""));
   }
-  info("  dinyalakan: " + tugasAktif().join(", "));
+  info("  dinyalakan: " + isTaskActive().join(", "));
 }
 
 // ------------------------------------------------------------ penjaga proses
 
-function berkasPid(nama) {
-  return path.join(LOG, nama + ".pid");
+function pidFile(name) {
+  return path.join(LOG, name + ".pid");
 }
 
-function hidup(pid) {
+function isAlive(pid) {
   try { process.kill(pid, 0); return true; } catch { return false; }
 }
 
-function berjalan(nama) {
+function isRunning(name) {
   try {
-    const pid = Number(fs.readFileSync(berkasPid(nama), "utf8"));
-    return pid && hidup(pid) ? pid : null;
+    const pid = Number(fs.readFileSync(pidFile(name), "utf8"));
+    return pid && isAlive(pid) ? pid : null;
   } catch {
     return null;
   }
 }
 
-function hentikan() {
-  for (const [nama, tn] of Object.entries(TUGAS)) {
-    const pid = berjalan(nama);
-    if (!pid && nama === "gerbang" && !adaHttps()) {
+function stopProcess() {
+  for (const [name, tn] of Object.entries(TASKS)) {
+    const pid = isRunning(name);
+    if (!pid && name === "gerbang" && !hasHttps()) {
       spawnSync("schtasks", ["/End", "/TN", tn], { stdio: "ignore" });
       continue;
     }
     if (pid) {
       // /T: penjaga beserta java/node yang dijalankannya.
       spawnSync("taskkill", ["/PID", String(pid), "/T", "/F"], { stdio: "ignore" });
-      info(`  dihentikan ${nama} (pid ${pid})`);
+      info(`  dihentikan ${name} (pid ${pid})`);
     } else {
-      info(`  ${nama} tidak berjalan`);
+      info(`  ${name} tidak berjalan`);
     }
-    fs.rmSync(berkasPid(nama), { force: true });
+    fs.rmSync(pidFile(name), { force: true });
     spawnSync("schtasks", ["/End", "/TN", tn], { stdio: "ignore" });
   }
 }
 
-const BATAS_LOG = 20 * 1024 * 1024;
+const LOG_LIMIT = 20 * 1024 * 1024;
 
-function bukaLog(nama) {
-  const berkas = path.join(LOG, nama + ".log");
-  let ukuran = fs.existsSync(berkas) ? fs.statSync(berkas).size : 0;
-  let fd = fs.openSync(berkas, "a");
-  const cermin = process.stdout.isTTY;
-  return (teks) => {
-    if (ukuran > BATAS_LOG) {
+function openLog(name) {
+  const file = path.join(LOG, name + ".log");
+  let size = fs.existsSync(file) ? fs.statSync(file).size : 0;
+  let fd = fs.openSync(file, "a");
+  const mirror = process.stdout.isTTY;
+  return (text) => {
+    if (size > LOG_LIMIT) {
       // Satu cadangan (.1.log); yang lebih lama dibuang.
       fs.closeSync(fd);
-      const lama = path.join(LOG, nama + ".1.log");
-      fs.rmSync(lama, { force: true });
-      fs.renameSync(berkas, lama);
-      fd = fs.openSync(berkas, "a");
-      ukuran = 0;
+      const previous = path.join(LOG, name + ".1.log");
+      fs.rmSync(previous, { force: true });
+      fs.renameSync(file, previous);
+      fd = fs.openSync(file, "a");
+      size = 0;
     }
-    fs.writeSync(fd, teks);
-    ukuran += Buffer.byteLength(teks);
-    if (cermin) process.stdout.write(teks);
+    fs.writeSync(fd, text);
+    size += Buffer.byteLength(text);
+    if (mirror) process.stdout.write(text);
   };
 }
 
-function jalan(nama) {
-  if (!TUGAS[nama]) gagal("oo jalan backend|dasbor|gerbang");
+function run(name) {
+  if (!TASKS[name]) failed("oo jalan backend|dasbor|gerbang");
   fs.mkdirSync(LOG, { recursive: true });
-  const lain = berjalan(nama);
-  if (lain && lain !== process.pid) gagal(nama + " sudah berjalan (pid " + lain + ").");
-  fs.writeFileSync(berkasPid(nama), String(process.pid));
+  const other = isRunning(name);
+  if (other && other !== process.pid) failed(name + " sudah berjalan (pid " + other + ").");
+  fs.writeFileSync(pidFile(name), String(process.pid));
 
-  const tulis = bukaLog(nama);
-  const cap = (s) => tulis(`${new Date().toISOString()} [penjaga] ${s}\r\n`);
+  const write = openLog(name);
+  const cap = (s) => write(`${new Date().toISOString()} [penjaga] ${s}\r\n`);
 
-  let perintah, args, cwd;
-  if (nama === "backend") {
-    perintah = javaExe();
-    const jar = jarBackend();
-    if (!perintah || !jar) { cap("java atau jar backend tidak ditemukan"); process.exit(1); }
+  let commands, args, cwd;
+  if (name === "backend") {
+    commands = javaExe();
+    const jar = backendJar();
+    if (!commands || !jar) { cap("java atau jar backend tidak ditemukan"); process.exit(1); }
     // Spring Boot membaca berkas .env sebagai .properties; ${DB_URL} dan
     // kawan-kawan di application.yml terisi dari sana. Tidak 'optional:' —
     // berkas yang hilang harus menggagalkan, bukan diam-diam memakai bawaan.
-    args = ["-Dspring.config.import=file:" + garisMiring(BACKEND_ENV) + "[.properties]", "-jar", jar];
+    args = ["-Dspring.config.import=file:" + toForwardSlashes(BACKEND_ENV) + "[.properties]", "-jar", jar];
     cwd = path.join(ROOT, "backend");
-  } else if (nama === "dasbor") {
-    perintah = nodeExe();
-    args = ["--env-file=" + DASBOR_ENV, "server.js"];
+  } else if (name === "dasbor") {
+    commands = nodeExe();
+    args = ["--env-file=" + DASHBOARD_ENV, "server.js"];
     cwd = path.join(ROOT, "dasbor");
   } else {
     // Gerbang HTTPS di proses anak sendiri, supaya dinyalakan ulang dengan
     // cara yang sama kalau mati.
-    if (!adaHttps()) { cap("HTTPS belum dipasang (data\\https.env tidak ada)"); process.exit(1); }
-    perintah = nodeExe();
+    if (!hasHttps()) { cap("HTTPS belum dipasang (data\\https.env tidak ada)"); process.exit(1); }
+    commands = nodeExe();
     args = [path.join(ROOT, "oo.cjs"), "gerbang-proses"];
     cwd = ROOT;
   }
 
-  let jeda = 5;
-  const nyalakan = () => {
-    const awal = Date.now();
-    cap("menyalakan: " + perintah + " " + args.join(" "));
-    const anak = spawn(perintah, args, { cwd, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
-    anak.stdout.on("data", (b) => tulis(b.toString()));
-    anak.stderr.on("data", (b) => tulis(b.toString()));
-    anak.on("error", (e) => cap("tidak bisa dijalankan: " + e.message));
-    anak.on("close", (kode) => {
+  let pauseDuration = 5;
+  const launch = () => {
+    const initial = Date.now();
+    cap("menyalakan: " + commands + " " + args.join(" "));
+    const childrenByParent = spawn(commands, args, { cwd, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
+    childrenByParent.stdout.on("data", (b) => write(b.toString()));
+    childrenByParent.stderr.on("data", (b) => write(b.toString()));
+    childrenByParent.on("error", (e) => cap("tidak bisa dijalankan: " + e.message));
+    childrenByParent.on("close", (code) => {
       // Mati cepat berulang (mis. basis data belum siap saat boot): jeda
       // dinaikkan sampai 60 detik supaya log tidak banjir.
-      jeda = Date.now() - awal > 120_000 ? 5 : Math.min(jeda * 2, 60);
-      cap(`berhenti (kode ${kode}); dinyalakan lagi dalam ${jeda} detik`);
-      setTimeout(nyalakan, jeda * 1000);
+      pauseDuration = Date.now() - initial > 120_000 ? 5 : Math.min(pauseDuration * 2, 60);
+      cap(`berhenti (kode ${code}); dinyalakan lagi dalam ${pauseDuration} detik`);
+      setTimeout(launch, pauseDuration * 1000);
     });
   };
-  nyalakan();
+  launch();
 }
 
 // ---------------------------------------------------------------- HTTPS
 
 // Sandi tanpa gema ke layar; dari pipa (bukan konsol) dibaca satu baris.
-function tanyaRahasia(tanya) {
-  return new Promise((selesai) => {
-    process.stdout.write(tanya);
+function askSecret(ask) {
+  return new Promise((isDone) => {
+    process.stdout.write(ask);
     const stdin = process.stdin;
     stdin.setEncoding("utf8");
-    let isi = "";
+    let content = "";
     if (!stdin.isTTY) {
-      const baca = (d) => {
-        isi += d;
-        const i = isi.indexOf("\n");
-        if (i >= 0) { stdin.off("data", baca); stdin.pause(); process.stdout.write("\n"); selesai(isi.slice(0, i).replace(/\r$/, "")); }
+      const read = (d) => {
+        content += d;
+        const i = content.indexOf("\n");
+        if (i >= 0) { stdin.off("data", read); stdin.pause(); process.stdout.write("\n"); isDone(content.slice(0, i).replace(/\r$/, "")); }
       };
-      stdin.on("data", baca);
+      stdin.on("data", read);
       return;
     }
     stdin.setRawMode(true);
     stdin.resume();
-    const baca = (d) => {
+    const read = (d) => {
       for (const c of d) {
         if (c === "\r" || c === "\n") {
-          stdin.setRawMode(false); stdin.off("data", baca); stdin.pause();
+          stdin.setRawMode(false); stdin.off("data", read); stdin.pause();
           process.stdout.write("\n");
-          return selesai(isi);
+          return isDone(content);
         }
         if (c === "\u0003") { process.stdout.write("\n"); process.exit(130); }
-        if (c === "\b" || c === "\u007f") { isi = isi.slice(0, -1); continue; }
-        isi += c;
+        if (c === "\b" || c === "\u007f") { content = content.slice(0, -1); continue; }
+        content += c;
       }
     };
-    stdin.on("data", baca);
+    stdin.on("data", read);
   });
 }
 
@@ -604,16 +604,16 @@ function tanyaRahasia(tanya) {
 // publik, jadi sertifikatnya diambil lewat jabat tangan TLS ke diri sendiri di
 // 127.0.0.1 — rejectUnauthorized: false di sini hanya untuk MEMBACA sertifikat
 // milik sendiri, bukan untuk memercayai pihak lain.
-async function bacaSertifikat(pfx, passphrase) {
+async function readCertificate(pfx, passphrase) {
   try {
     tls.createSecureContext({ pfx, passphrase });
   } catch (e) {
-    gagal("Berkas .pfx tidak bisa dibuka — sandinya salah, atau berkasnya tidak berisi kunci privat.\n(" + e.message + ")");
+    failed("Berkas .pfx tidak bisa dibuka — sandinya salah, atau berkasnya tidak berisi kunci privat.\n(" + e.message + ")");
   }
   const server = tls.createServer({ pfx, passphrase });
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   try {
-    return await bacaSertifikatDari(server.address().port);
+    return await readCertificateFrom(server.address().port);
   } finally {
     server.close();
   }
@@ -622,46 +622,46 @@ async function bacaSertifikat(pfx, passphrase) {
 // Sertifikat yang disajikan di port ini (127.0.0.1), beserta rantai yang ikut
 // DIKIRIM — itulah yang diterima robot dan peramban. Hanya membaca; tidak ada
 // yang dipercaya dari sini.
-function bacaSertifikatDari(port, servername) {
-  return new Promise((selesai, tolak) => {
+function readCertificateFrom(port, servername) {
+  return new Promise((isDone, fail) => {
     const s = tls.connect({ host: "127.0.0.1", port, rejectUnauthorized: false,
       ...(servername && !net.isIP(servername) ? { servername } : {}) }, () => {
       // getPeerCertificate(true) LEBIH DULU: sesudah getPeerX509Certificate()
       // ia mengembalikan objek kosong (Node 22).
-      const puncak = s.getPeerCertificate(true);
-      const rantai = [];
-      const dilihat = new Set();
-      for (let c = puncak; c && c.fingerprint256 && !dilihat.has(c.fingerprint256); c = c.issuerCertificate) {
-        dilihat.add(c.fingerprint256);
-        rantai.push(c);
+      const peak = s.getPeerCertificate(true);
+      const chain = [];
+      const seen = new Set();
+      for (let c = peak; c && c.fingerprint256 && !seen.has(c.fingerprint256); c = c.issuerCertificate) {
+        seen.add(c.fingerprint256);
+        chain.push(c);
       }
       s.end();
-      if (!puncak || !puncak.raw) return tolak(new Error("tidak ada sertifikat"));
-      selesai({ cert: new crypto.X509Certificate(puncak.raw), rantai });
+      if (!peak || !peak.raw) return fail(new Error("tidak ada sertifikat"));
+      isDone({ cert: new crypto.X509Certificate(peak.raw), rantai: chain });
     });
     s.setTimeout(5000, () => s.destroy(new Error("waktu habis")));
-    s.on("error", tolak);
+    s.on("error", fail);
   });
 }
 
 // subject berupa teks (X509Certificate) atau objek (getPeerCertificate).
-function namaUmum(subject) {
+function commonName(subject) {
   if (subject && typeof subject === "object") return subject.CN || Object.values(subject).join(", ") || "?";
   const cn = /(?:^|\n)CN=([^\n]+)/.exec(subject || "");
   return cn ? cn[1] : (subject || "?").replace(/\n/g, ", ");
 }
 
-function portBebas(port) {
-  return new Promise((selesai) => {
+function isPortFree(port) {
+  return new Promise((isDone) => {
     const s = net.createServer();
-    s.once("error", (e) => selesai(e.code));
-    s.listen(Number(port), () => s.close(() => selesai(null)));
+    s.once("error", (e) => isDone(e.code));
+    s.listen(Number(port), () => s.close(() => isDone(null)));
   });
 }
 
 // Alamat di SAN sertifikat: nama DNS dan alamat IP. CN tidak dibaca — klien
 // modern (termasuk robot) hanya mencocokkan SAN.
-function alamatSertifikat(cert) {
+function certificateAddresses(cert) {
   const san = (cert.subjectAltName || "").split(/,\s*/);
   return {
     dns: san.filter((s) => s.startsWith("DNS:")).map((s) => s.slice(4)),
@@ -669,44 +669,44 @@ function alamatSertifikat(cert) {
   };
 }
 
-function berlakuUntuk(cert, nama) {
-  return net.isIP(nama) ? cert.checkIP(nama) !== undefined : cert.checkHost(nama) !== undefined;
+function isValidFor(cert, name) {
+  return net.isIP(name) ? cert.checkIP(name) !== undefined : cert.checkHost(name) !== undefined;
 }
 
-function urlHttps(nama, port) {
-  const host = net.isIP(nama) === 6 ? `[${nama}]` : nama;
+function urlHttps(name, port) {
+  const host = net.isIP(name) === 6 ? `[${name}]` : name;
   return "https://" + host + (port === "443" ? "" : ":" + port);
 }
 
-async function pasangHttps(args) {
-  harusAdmin();
-  if (!fs.existsSync(BACKEND_ENV) || !fs.existsSync(DASBOR_ENV)) gagal("Jalankan 'oo pasang' dulu.");
-  if (args.includes("--lepas")) return lepasHttps();
+async function installHttps(args) {
+  requireAdmin();
+  if (!fs.existsSync(BACKEND_ENV) || !fs.existsSync(DASHBOARD_ENV)) failed("Jalankan 'oo pasang' dulu.");
+  if (args.includes("--lepas")) return removeHttps();
 
-  const sumber = args[0] && !args[0].startsWith("--") ? path.resolve(args[0]) : null;
-  if (!sumber || !fs.existsSync(sumber)) gagal("Berkas .pfx tidak ditemukan: " + (args[0] || "(kosong)")
+  const resource = args[0] && !args[0].startsWith("--") ? path.resolve(args[0]) : null;
+  if (!resource || !fs.existsSync(resource)) failed("Berkas .pfx tidak ditemukan: " + (args[0] || "(kosong)")
     + "\nPemakaian: oo https D:\\oo.pfx [--port 8443] [--nama oo.kantor.local,10.1.2.3]");
-  const port = opsi(args, "--port") || (adaHttps() ? bacaEnv(HTTPS_ENV).HTTPS_PORT : "") || "8443";
-  if (!/^\d{1,5}$/.test(port)) gagal("--port harus angka: " + port);
+  const port = options(args, "--port") || (hasHttps() ? readEnv(HTTPS_ENV).HTTPS_PORT : "") || "8443";
+  if (!/^\d{1,5}$/.test(port)) failed("--port harus angka: " + port);
 
   info("\n[1/4] Sertifikat");
-  const pfx = fs.readFileSync(sumber);
-  const sandi = await tanyaRahasia("  Sandi berkas .pfx: ");
-  const { cert, rantai } = await bacaSertifikat(pfx, sandi);
-  const san = alamatSertifikat(cert);
+  const pfx = fs.readFileSync(resource);
+  const password = await askSecret("  Sandi berkas .pfx: ");
+  const { cert, rantai: chain } = await readCertificate(pfx, password);
+  const san = certificateAddresses(cert);
   const selfSigned = cert.issuer === cert.subject;
-  info("  untuk    " + ([...san.dns, ...san.ip].join(", ") || "(SAN kosong) " + namaUmum(cert.subject)));
+  info("  untuk    " + ([...san.dns, ...san.ip].join(", ") || "(SAN kosong) " + commonName(cert.subject)));
   info("  penerbit " + cert.issuer.replace(/\n/g, ", "));
   info("  berlaku  sampai " + cert.validTo);
   info("  sidik    SHA-256 " + cert.fingerprint256);
-  info("  rantai   " + rantai.map((c) => namaUmum(c.subject)).join(" → ") + "  (yang dikirim ke klien)");
-  const sisaHari = Math.floor((new Date(cert.validTo) - Date.now()) / 86_400_000);
-  if (sisaHari < 0) gagal("Sertifikat ini sudah kedaluwarsa.");
-  if (sisaHari < 30) info(`  PERINGATAN: sertifikat habis dalam ${sisaHari} hari.`);
+  info("  rantai   " + chain.map((c) => commonName(c.subject)).join(" → ") + "  (yang dikirim ke klien)");
+  const daysLeft = Math.floor((new Date(cert.validTo) - Date.now()) / 86_400_000);
+  if (daysLeft < 0) failed("Sertifikat ini sudah kedaluwarsa.");
+  if (daysLeft < 30) info(`  PERINGATAN: sertifikat habis dalam ${daysLeft} hari.`);
   if (selfSigned) {
     info("  PERINGATAN: sertifikat ini ditandatangani sendiri (self-signed). Setiap PC (peramban,");
     info("             robot, Studio) harus memercayainya secara manual. Lebih baik minta dari CA kantor.");
-  } else if (rantai.length === 1) {
+  } else if (chain.length === 1) {
     // Tanpa sertifikat penerbit (intermediate), PC yang tidak bisa mengunduhnya
     // sendiri — jaringan tertutup — menolak rantainya walau root-nya dipercaya.
     info("  PERINGATAN: .pfx hanya berisi sertifikat server, tanpa sertifikat penerbitnya. Kalau");
@@ -719,82 +719,82 @@ async function pasangHttps(args) {
 
   // Alamat yang dipakai pengguna dan robot: --nama (dipisah koma), atau semua
   // nama DNS dan IP di SAN. Masing-masing harus berlaku di sertifikat.
-  let nama = (opsi(args, "--nama") || "").split(",").map((n) => n.trim()).filter(Boolean);
-  if (!nama.length) nama = [...san.dns.filter((d) => !d.startsWith("*.")), ...san.ip];
-  if (!nama.length && san.dns[0]) nama = [os.hostname().toLowerCase() + san.dns[0].slice(1)];
-  const tidakBerlaku = nama.filter((n) => !berlakuUntuk(cert, n));
-  if (!nama.length || tidakBerlaku.length) {
-    gagal(`Sertifikat tidak berlaku untuk ${tidakBerlaku.length ? "'" + tidakBerlaku.join("', '") + "'" : "alamat mana pun"}. `
+  let name = (options(args, "--nama") || "").split(",").map((n) => n.trim()).filter(Boolean);
+  if (!name.length) name = [...san.dns.filter((d) => !d.startsWith("*.")), ...san.ip];
+  if (!name.length && san.dns[0]) name = [os.hostname().toLowerCase() + san.dns[0].slice(1)];
+  const isExpired = name.filter((n) => !isValidFor(cert, n));
+  if (!name.length || isExpired.length) {
+    failed(`Sertifikat tidak berlaku untuk ${isExpired.length ? "'" + isExpired.join("', '") + "'" : "alamat mana pun"}. `
       + `Alamat di sertifikat (SAN): ${[...san.dns, ...san.ip].join(", ") || "-"}.\n`
       + "Pakai --nama dengan alamat yang ada di sertifikat (pisahkan dengan koma), atau minta sertifikat\n"
       + "yang SAN-nya memuat alamat itu.");
   }
-  const alamatSemua = nama.map((n) => urlHttps(n, port));
-  const alamat = alamatSemua[0];
+  const allAddresses = name.map((n) => urlHttps(n, port));
+  const address = allAddresses[0];
 
   info("\n[2/4] Port " + port);
   // Diperiksa sebelum apa pun dimatikan, supaya kegagalan di sini tidak
   // meninggalkan layanan mati. Port yang dipegang gerbang kita sendiri boleh.
-  const milikSendiri = berjalan("gerbang") && adaHttps() && bacaEnv(HTTPS_ENV).HTTPS_PORT === port;
-  if (!milikSendiri) {
-    const sibuk = await portBebas(port);
-    if (sibuk) gagal(`Port ${port} sudah dipakai program lain (${sibuk}). Pilih port lain dengan --port.`);
+  const isOwnProcess = isRunning("gerbang") && hasHttps() && readEnv(HTTPS_ENV).HTTPS_PORT === port;
+  if (!isOwnProcess) {
+    const isBusy = await isPortFree(port);
+    if (isBusy) failed(`Port ${port} sudah dipakai program lain (${isBusy}). Pilih port lain dengan --port.`);
   }
   info("  bebas");
-  hentikan();
+  stopProcess();
 
   info("\n[3/4] Setelan");
-  const tujuan = path.join(DATA, "oo.pfx");
-  if (path.resolve(sumber).toLowerCase() !== tujuan.toLowerCase()) fs.copyFileSync(sumber, tujuan);
+  const destination = path.join(DATA, "oo.pfx");
+  if (path.resolve(resource).toLowerCase() !== destination.toLowerCase()) fs.copyFileSync(resource, destination);
   fs.writeFileSync(HTTPS_ENV, [
     "# Gerbang HTTPS OpenOrchestrator ('oo https'). RAHASIA: sandi .pfx.",
     "HTTPS_PORT=" + port,
-    "HTTPS_PFX=" + garisMiring(tujuan),
-    "HTTPS_PFX_PASSWORD=" + sandi,
-    "HTTPS_NAMA=" + nama.join(","),
+    "HTTPS_PFX=" + toForwardSlashes(destination),
+    "HTTPS_PFX_PASSWORD=" + password,
+    "HTTPS_NAMA=" + name.join(","),
     "",
   ].join("\r\n"));
-  const be = bacaEnv(BACKEND_ENV);
+  const be = readEnv(BACKEND_ENV);
   // Semua alamat: peramban yang membuka dasbor lewat IP mana pun diterima.
-  ubahEnv(BACKEND_ENV, "CORS_ORIGINS", alamatSemua.join(","));
+  updateEnv(BACKEND_ENV, "CORS_ORIGINS", allAddresses.join(","));
   // Backend dan dasbor hanya bisa dicapai lewat gerbang. Kunci bertitik:
   // server.address tidak punya placeholder di application.yml.
-  ubahEnv(BACKEND_ENV, "server.address", "127.0.0.1");
-  ubahEnv(DASBOR_ENV, "HOSTNAME", "127.0.0.1");
-  ubahEnv(DASBOR_ENV, "API_INTERNAL_URL", "http://127.0.0.1:" + (be.SERVER_PORT || "8080"));
-  kunciFolderData();
-  info("  data\\oo.pfx, data\\https.env; CORS_ORIGINS=" + alamatSemua.join(","));
+  updateEnv(BACKEND_ENV, "server.address", "127.0.0.1");
+  updateEnv(DASHBOARD_ENV, "HOSTNAME", "127.0.0.1");
+  updateEnv(DASHBOARD_ENV, "API_INTERNAL_URL", "http://127.0.0.1:" + (be.SERVER_PORT || "8080"));
+  lockDataFolder();
+  info("  data\\oo.pfx, data\\https.env; CORS_ORIGINS=" + allAddresses.join(","));
 
   info("\n[4/4] Firewall, Task Scheduler, menyalakan");
   firewall();
-  daftarkanTugas();
-  mulai();
-  const baik = await periksa({ tunggu: 300 });
-  info(`\n${baik ? "Selesai" : "Belum siap — lihat log\\"}. Dasbor dan API untuk robot/Studio/Open Assistant: `
-    + alamatSemua.join(" atau "));
-  if (!baik) process.exit(1);
+  registerTasks();
+  start();
+  const isHealthy = await check({ tunggu: 300 });
+  info(`\n${isHealthy ? "Selesai" : "Belum siap — lihat log\\"}. Dasbor dan API untuk robot/Studio/Open Assistant: `
+    + allAddresses.join(" atau "));
+  if (!isHealthy) process.exit(1);
 }
 
-async function lepasHttps() {
-  hentikan();
-  const be = bacaEnv(BACKEND_ENV);
+async function removeHttps() {
+  stopProcess();
+  const be = readEnv(BACKEND_ENV);
   fs.rmSync(HTTPS_ENV, { force: true });
   fs.rmSync(path.join(DATA, "oo.pfx"), { force: true });
-  ubahEnv(BACKEND_ENV, "server.address", null);
-  ubahEnv(BACKEND_ENV, "CORS_ORIGINS", "http://" + os.hostname().toLowerCase() + ":" + (bacaEnv(DASBOR_ENV).PORT || "3000"));
-  ubahEnv(DASBOR_ENV, "HOSTNAME", "0.0.0.0");
-  ubahEnv(DASBOR_ENV, "API_INTERNAL_URL", "http://127.0.0.1:" + (be.SERVER_PORT || "8080"));
+  updateEnv(BACKEND_ENV, "server.address", null);
+  updateEnv(BACKEND_ENV, "CORS_ORIGINS", "http://" + os.hostname().toLowerCase() + ":" + (readEnv(DASHBOARD_ENV).PORT || "3000"));
+  updateEnv(DASHBOARD_ENV, "HOSTNAME", "0.0.0.0");
+  updateEnv(DASHBOARD_ENV, "API_INTERNAL_URL", "http://127.0.0.1:" + (be.SERVER_PORT || "8080"));
   info("  HTTPS dilepas; kembali ke HTTP. Periksa CORS_ORIGINS di data\\backend.env.");
   firewall();
-  daftarkanTugas();
-  mulai();
-  await periksa({ tunggu: 300 });
+  registerTasks();
+  start();
+  await check({ tunggu: 300 });
 }
 
 // Header yang hanya berlaku untuk satu sambungan, tidak diteruskan.
 const HOP = ["connection", "keep-alive", "proxy-connection", "transfer-encoding", "te", "trailer", "upgrade"];
 
-function tanpaHop(headers) {
+function withoutHopHeaders(headers) {
   const h = { ...headers };
   for (const k of HOP) delete h[k];
   return h;
@@ -803,85 +803,85 @@ function tanpaHop(headers) {
 // Gerbang: menerima HTTPS dan meneruskannya sebagai HTTP ke 127.0.0.1 —
 // /api/ dan /actuator/ ke backend (robot, Studio, Open Assistant), sisanya ke
 // dasbor. Dasbor sendiri meneruskan /api yang dipanggil peramban ke backend.
-function gerbangProses() {
-  const h = bacaEnv(HTTPS_ENV);
-  const portBe = Number(bacaEnv(BACKEND_ENV).SERVER_PORT || 8080);
-  const portDa = Number(bacaEnv(DASBOR_ENV).PORT || 3000);
-  const agen = new http.Agent({ keepAlive: true, maxSockets: 256 });
+function gatewayProcess() {
+  const h = readEnv(HTTPS_ENV);
+  const backendPort = Number(readEnv(BACKEND_ENV).SERVER_PORT || 8080);
+  const dashboardPort = Number(readEnv(DASHBOARD_ENV).PORT || 3000);
+  const agent = new http.Agent({ keepAlive: true, maxSockets: 256 });
 
   const server = https.createServer({ pfx: fs.readFileSync(h.HTTPS_PFX), passphrase: h.HTTPS_PFX_PASSWORD, minVersion: "TLSv1.2" },
     (req, res) => {
-      const keBackend = /^\/(api|actuator)(\/|\?|$)/.test(req.url);
-      const port = keBackend ? portBe : portDa;
-      const asal = (req.socket.remoteAddress || "").replace(/^::ffff:/, "");
-      const headers = tanpaHop(req.headers);
-      headers["x-forwarded-for"] = headers["x-forwarded-for"] ? headers["x-forwarded-for"] + ", " + asal : asal;
+      const isBackendPath = /^\/(api|actuator)(\/|\?|$)/.test(req.url);
+      const port = isBackendPath ? backendPort : dashboardPort;
+      const origin = (req.socket.remoteAddress || "").replace(/^::ffff:/, "");
+      const headers = withoutHopHeaders(req.headers);
+      headers["x-forwarded-for"] = headers["x-forwarded-for"] ? headers["x-forwarded-for"] + ", " + origin : origin;
       headers["x-forwarded-proto"] = "https";
       headers["x-forwarded-host"] = req.headers.host || "";
 
-      const naik = http.request({ host: "127.0.0.1", port, method: req.method, path: req.url, headers, agent: agen }, (r) => {
-        res.writeHead(r.statusCode, tanpaHop(r.headers));
+      const isAscending = http.request({ host: "127.0.0.1", port, method: req.method, path: req.url, headers, agent: agent }, (r) => {
+        res.writeHead(r.statusCode, withoutHopHeaders(r.headers));
         r.pipe(res);
       });
-      naik.on("error", (e) => {
-        console.log(`${new Date().toISOString()} 502 ${req.method} ${req.url} → ${keBackend ? "backend" : "dasbor"}: ${e.code || e.message}`);
+      isAscending.on("error", (e) => {
+        console.log(`${new Date().toISOString()} 502 ${req.method} ${req.url} → ${isBackendPath ? "backend" : "dasbor"}: ${e.code || e.message}`);
         if (!res.headersSent) res.writeHead(502, { "content-type": "text/plain; charset=utf-8" });
-        res.end(`OpenOrchestrator: ${keBackend ? "backend" : "dasbor"} tidak menjawab (${e.code || e.message}).`);
+        res.end(`OpenOrchestrator: ${isBackendPath ? "backend" : "dasbor"} tidak menjawab (${e.code || e.message}).`);
       });
-      res.on("close", () => { if (!res.writableFinished) naik.destroy(); });
-      req.pipe(naik);
+      res.on("close", () => { if (!res.writableFinished) isAscending.destroy(); });
+      req.pipe(isAscending);
     });
   // WebSocket Robot Agent (/api/agent/ws, kemampuan agent.ws): permintaan
   // upgrade diteruskan ke backend apa adanya, lalu kedua soket disambung.
   // Jawaban yang bukan 101 (401/403 JSON dari backend) dikembalikan seperti
   // jawaban HTTP biasa. Jalur lain tidak punya WebSocket.
-  server.on("upgrade", (req, soket, kepala) => {
-    soket.on("error", () => {});
+  server.on("upgrade", (req, socket, header) => {
+    socket.on("error", () => {});
     if (!/^\/api\/agent\/ws(\?|$)/.test(req.url)) {
-      soket.end("HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
+      socket.end("HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
       return;
     }
 
-    const asal = (req.socket.remoteAddress || "").replace(/^::ffff:/, "");
+    const origin = (req.socket.remoteAddress || "").replace(/^::ffff:/, "");
     const headers = { ...req.headers };
-    headers["x-forwarded-for"] = headers["x-forwarded-for"] ? headers["x-forwarded-for"] + ", " + asal : asal;
+    headers["x-forwarded-for"] = headers["x-forwarded-for"] ? headers["x-forwarded-for"] + ", " + origin : origin;
     headers["x-forwarded-proto"] = "https";
     headers["x-forwarded-host"] = req.headers.host || "";
 
-    const kepalaJawaban = (r, tambahan = [], buang = []) => {
-      const baris = [`HTTP/1.1 ${r.statusCode} ${r.statusMessage}`];
+    const responseHead = (r, additions = [], discard = []) => {
+      const row = [`HTTP/1.1 ${r.statusCode} ${r.statusMessage}`];
       for (let i = 0; i < r.rawHeaders.length; i += 2) {
-        if (!buang.includes(r.rawHeaders[i].toLowerCase())) baris.push(`${r.rawHeaders[i]}: ${r.rawHeaders[i + 1]}`);
+        if (!discard.includes(r.rawHeaders[i].toLowerCase())) row.push(`${r.rawHeaders[i]}: ${r.rawHeaders[i + 1]}`);
       }
-      return baris.concat(tambahan).join("\r\n") + "\r\n\r\n";
+      return row.concat(additions).join("\r\n") + "\r\n\r\n";
     };
 
-    const naik = http.request({ host: "127.0.0.1", port: portBe, method: req.method, path: req.url, headers });
-    naik.on("upgrade", (r, soketNaik, kepalaNaik) => {
-      soketNaik.on("error", () => soket.destroy());
-      soket.on("close", () => soketNaik.destroy());
-      soketNaik.on("close", () => soket.destroy());
-      soket.write(kepalaJawaban(r));
-      if (kepalaNaik && kepalaNaik.length) soket.write(kepalaNaik);
-      if (kepala && kepala.length) soketNaik.write(kepala);
-      soketNaik.pipe(soket);
-      soket.pipe(soketNaik);
+    const isAscending = http.request({ host: "127.0.0.1", port: backendPort, method: req.method, path: req.url, headers });
+    isAscending.on("upgrade", (r, upgradeSocket, upgradeHead) => {
+      upgradeSocket.on("error", () => socket.destroy());
+      socket.on("close", () => upgradeSocket.destroy());
+      upgradeSocket.on("close", () => socket.destroy());
+      socket.write(responseHead(r));
+      if (upgradeHead && upgradeHead.length) socket.write(upgradeHead);
+      if (header && header.length) upgradeSocket.write(header);
+      upgradeSocket.pipe(socket);
+      socket.pipe(upgradeSocket);
     });
     // Badan dari Node sudah tidak ber-chunk: ditulis ulang dengan panjangnya.
-    naik.on("response", (r) => {
-      const bagian = [];
-      r.on("data", (b) => bagian.push(b));
+    isAscending.on("response", (r) => {
+      const part = [];
+      r.on("data", (b) => part.push(b));
       r.on("end", () => {
-        const isi = Buffer.concat(bagian);
-        soket.end(Buffer.concat([Buffer.from(kepalaJawaban(r, [`Content-Length: ${isi.length}`, "Connection: close"],
-          ["transfer-encoding", "content-length", "connection", "keep-alive"])), isi]));
+        const content = Buffer.concat(part);
+        socket.end(Buffer.concat([Buffer.from(responseHead(r, [`Content-Length: ${content.length}`, "Connection: close"],
+          ["transfer-encoding", "content-length", "connection", "keep-alive"])), content]));
       });
     });
-    naik.on("error", (e) => {
+    isAscending.on("error", (e) => {
       console.log(`${new Date().toISOString()} 502 ${req.method} ${req.url} → backend (WebSocket): ${e.code || e.message}`);
-      soket.end("HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
+      socket.end("HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
     });
-    naik.end();
+    isAscending.end();
   });
   // Unggahan paket bisa lama; tidak ada batas waktu permintaan.
   server.requestTimeout = 0;
@@ -889,137 +889,137 @@ function gerbangProses() {
   server.keepAliveTimeout = 65_000;
   server.on("tlsClientError", () => {});
   server.listen(Number(h.HTTPS_PORT || 8443), () => {
-    console.log(`${new Date().toISOString()} gerbang HTTPS di port ${h.HTTPS_PORT} → backend 127.0.0.1:${portBe}, dasbor 127.0.0.1:${portDa}`);
+    console.log(`${new Date().toISOString()} gerbang HTTPS di port ${h.HTTPS_PORT} → backend 127.0.0.1:${backendPort}, dasbor 127.0.0.1:${dashboardPort}`);
   });
 }
 
 // ---------------------------------------------------------------- periksa
 
-function ambil(url, opsiTls) {
-  return new Promise((selesai) => {
-    const req = (opsiTls ? https : http).get(url, { timeout: 5000, ...opsiTls }, (res) => {
-      let isi = "";
-      res.on("data", (b) => (isi += b));
-      res.on("end", () => selesai({ status: res.statusCode, isi }));
+function pick(url, tlsOptions) {
+  return new Promise((isDone) => {
+    const req = (tlsOptions ? https : http).get(url, { timeout: 5000, ...tlsOptions }, (res) => {
+      let content = "";
+      res.on("data", (b) => (content += b));
+      res.on("end", () => isDone({ status: res.statusCode, isi: content }));
     });
     req.on("timeout", () => req.destroy(new Error("waktu habis")));
-    req.on("error", (e) => selesai({ status: 0, isi: e.code || e.message || "tidak terhubung" }));
+    req.on("error", (e) => isDone({ status: 0, isi: e.code || e.message || "tidak terhubung" }));
   });
 }
 
-async function periksa({ tunggu = 0 } = {}) {
-  const be = bacaEnv(BACKEND_ENV);
-  const da = bacaEnv(DASBOR_ENV);
-  const urlBe = `http://127.0.0.1:${be.SERVER_PORT || "8080"}/actuator/health`;
-  const urlDa = `http://127.0.0.1:${da.PORT || "3000"}/login`;
-  const h = adaHttps() ? bacaEnv(HTTPS_ENV) : null;
+async function check({ tunggu: delay = 0 } = {}) {
+  const be = readEnv(BACKEND_ENV);
+  const da = readEnv(DASHBOARD_ENV);
+  const backendUrl = `http://127.0.0.1:${be.SERVER_PORT || "8080"}/actuator/health`;
+  const dashboardUrl = `http://127.0.0.1:${da.PORT || "3000"}/login`;
+  const h = hasHttps() ? readEnv(HTTPS_ENV) : null;
   // Lewat gerbang di 127.0.0.1 dengan nama sertifikatnya. Hanya memeriksa
   // bahwa gerbang meneruskan; kepercayaan pada sertifikat diperiksa di PC
   // pengguna (Node tidak membaca penyimpanan sertifikat Windows).
-  const namaGb = h && (h.HTTPS_NAMA || "").split(",")[0];
-  const urlGb = h && `https://127.0.0.1:${h.HTTPS_PORT || "8443"}/api/health`;
+  const gatewayName = h && (h.HTTPS_NAMA || "").split(",")[0];
+  const gatewayUrl = h && `https://127.0.0.1:${h.HTTPS_PORT || "8443"}/api/health`;
   // SNI tidak boleh berupa IP; untuk sertifikat ber-IP nama server tidak dikirim.
-  const tlsGb = h && { rejectUnauthorized: false, ...(namaGb && !net.isIP(namaGb) ? { servername: namaGb } : {}) };
-  const sampai = Date.now() + tunggu * 1000;
+  const gatewayTls = h && { rejectUnauthorized: false, ...(gatewayName && !net.isIP(gatewayName) ? { servername: gatewayName } : {}) };
+  const until = Date.now() + delay * 1000;
   let a, b, c;
-  const semuaBaik = () => a.status === 200 && a.isi.includes('"UP"') && b.status === 200 && (!h || c.status === 200);
+  const allHealthy = () => a.status === 200 && a.isi.includes('"UP"') && b.status === 200 && (!h || c.status === 200);
   for (;;) {
-    a = await ambil(urlBe);
-    b = await ambil(urlDa);
-    c = h ? await ambil(urlGb, tlsGb) : null;
-    if (semuaBaik() || Date.now() > sampai) break;
+    a = await pick(backendUrl);
+    b = await pick(dashboardUrl);
+    c = h ? await pick(gatewayUrl, gatewayTls) : null;
+    if (allHealthy() || Date.now() > until) break;
     await new Promise((r) => setTimeout(r, 5000));
   }
-  info(`  backend  ${a.status === 200 && a.isi.includes('"UP"') ? "UP" : "TIDAK SIAP (" + (a.status || a.isi) + ")"}  ${urlBe}`
-    + `  ${berjalan("backend") ? "" : "[penjaga tidak berjalan]"}`);
-  info(`  dasbor   ${b.status === 200 ? "OK" : "TIDAK SIAP (" + (b.status || b.isi) + ")"}  ${urlDa}`
-    + `  ${berjalan("dasbor") ? "" : "[penjaga tidak berjalan]"}`);
+  info(`  backend  ${a.status === 200 && a.isi.includes('"UP"') ? "UP" : "TIDAK SIAP (" + (a.status || a.isi) + ")"}  ${backendUrl}`
+    + `  ${isRunning("backend") ? "" : "[penjaga tidak berjalan]"}`);
+  info(`  dasbor   ${b.status === 200 ? "OK" : "TIDAK SIAP (" + (b.status || b.isi) + ")"}  ${dashboardUrl}`
+    + `  ${isRunning("dasbor") ? "" : "[penjaga tidak berjalan]"}`);
   if (h) {
-    info(`  gerbang  ${c.status === 200 ? "OK" : "TIDAK SIAP (" + (c.status || c.isi) + ")"}  ${urlHttps(namaGb, h.HTTPS_PORT || "8443")}`
-      + `  ${berjalan("gerbang") ? "" : "[penjaga tidak berjalan]"}`);
+    info(`  gerbang  ${c.status === 200 ? "OK" : "TIDAK SIAP (" + (c.status || c.isi) + ")"}  ${urlHttps(gatewayName, h.HTTPS_PORT || "8443")}`
+      + `  ${isRunning("gerbang") ? "" : "[penjaga tidak berjalan]"}`);
     // Sertifikat yang SEDANG disajikan — bukan berkas yang kebetulan ada di
     // disk — supaya bisa dicocokkan dengan sidik jari yang dilihat robot.
     try {
-      const { cert, rantai } = await bacaSertifikatDari(Number(h.HTTPS_PORT || 8443), namaGb);
-      const sisa = Math.floor((new Date(cert.validTo) - Date.now()) / 86_400_000);
+      const { cert, rantai: chain } = await readCertificateFrom(Number(h.HTTPS_PORT || 8443), gatewayName);
+      const rest = Math.floor((new Date(cert.validTo) - Date.now()) / 86_400_000);
       info(`  sertifikat SHA-256 ${cert.fingerprint256}`);
-      info(`             untuk ${[...alamatSertifikat(cert).dns, ...alamatSertifikat(cert).ip].join(", ") || "-"}; `
-        + `penerbit ${namaUmum(cert.issuer)}; rantai ${rantai.length}; berlaku sampai ${cert.validTo}`
-        + (sisa < 30 ? `  ← HABIS DALAM ${sisa} HARI` : ""));
+      info(`             untuk ${[...certificateAddresses(cert).dns, ...certificateAddresses(cert).ip].join(", ") || "-"}; `
+        + `penerbit ${commonName(cert.issuer)}; rantai ${chain.length}; berlaku sampai ${cert.validTo}`
+        + (rest < 30 ? `  ← HABIS DALAM ${rest} HARI` : ""));
     } catch (e) {
       info("  sertifikat tidak terbaca: " + (e.code || e.message));
     }
   }
-  const baik = semuaBaik();
-  if (!baik) info("  lihat log\\backend.log, log\\dasbor.log" + (h ? ", log\\gerbang.log" : ""));
-  return baik;
+  const isHealthy = allHealthy();
+  if (!isHealthy) info("  lihat log\\backend.log, log\\dasbor.log" + (h ? ", log\\gerbang.log" : ""));
+  return isHealthy;
 }
 
 // ---------------------------------------------------------------- perintah
 
-function opsi(args, nama) {
-  const i = args.indexOf(nama);
+function options(args, name) {
+  const i = args.indexOf(name);
   return i >= 0 ? args[i + 1] : undefined;
 }
 
-async function utama() {
-  const [perintah, ...args] = process.argv.slice(2);
-  switch (perintah) {
+async function main() {
+  const [commands, ...args] = process.argv.slice(2);
+  switch (commands) {
     case "pasang": {
-      harusAdmin();
+      requireAdmin();
       info("\n[1/5] Prasyarat");
-      periksaPrasyarat();
+      checkPrerequisites();
       info("\n[2/5] Setelan");
-      siapkanEnv();
-      kunciFolderData();
+      prepareEnv();
+      lockDataFolder();
       info("\n[3/5] Basis data");
-      buatBasisData(opsi(args, "--superuser") || "postgres");
-      if (opsi(args, "--dump")) pulihkan(opsi(args, "--dump"));
+      createDatabase(options(args, "--superuser") || "postgres");
+      if (options(args, "--dump")) restore(options(args, "--dump"));
       info("\n[4/5] Firewall dan Task Scheduler");
       firewall();
-      daftarkanTugas();
+      registerTasks();
       info("\n[5/5] Menyalakan (menyala pertama, Flyway membuat tabel — bisa 1–2 menit)");
-      hentikan();
-      mulai();
-      const baik = await periksa({ tunggu: 300 });
-      if (!baik) process.exit(1);
-      const be = bacaEnv(BACKEND_ENV);
-      const dasbor = be.CORS_ORIGINS.split(",")[0].trim();
-      info("\nSelesai. Dasbor: " + dasbor + "  ·  API untuk robot/Studio/Open Assistant: "
-        + (adaHttps() ? dasbor : "http://" + os.hostname().toLowerCase() + ":" + (be.SERVER_PORT || "8080")));
+      stopProcess();
+      start();
+      const isHealthy = await check({ tunggu: 300 });
+      if (!isHealthy) process.exit(1);
+      const be = readEnv(BACKEND_ENV);
+      const dashboard = be.CORS_ORIGINS.split(",")[0].trim();
+      info("\nSelesai. Dasbor: " + dashboard + "  ·  API untuk robot/Studio/Open Assistant: "
+        + (hasHttps() ? dashboard : "http://" + os.hostname().toLowerCase() + ":" + (be.SERVER_PORT || "8080")));
       return;
     }
     case "setelan":
-      siapkanEnv();
+      prepareEnv();
       return;
     case "mulai":
-      mulai();
-      await periksa({ tunggu: 300 });
+      start();
+      await check({ tunggu: 300 });
       return;
     case "hentikan":
-      hentikan();
+      stopProcess();
       return;
     case "periksa":
-      process.exit((await periksa()) ? 0 : 1);
+      process.exit((await check()) ? 0 : 1);
       return;
     case "pulihkan":
-      pulihkan(args[0]);
+      restore(args[0]);
       return;
     case "https":
-      await pasangHttps(args);
+      await installHttps(args);
       return;
     case "jalan":
-      jalan(args[0]);
+      run(args[0]);
       return;
     case "gerbang-proses":
-      gerbangProses();
+      gatewayProcess();
       return;
     default:
       info("Pemakaian: oo pasang [--dump <berkas.dump>] [--superuser <nama>] | setelan | mulai | hentikan | periksa"
         + " | pulihkan <berkas.dump> | https <berkas.pfx> [--port 8443] [--nama <host>] | https --lepas"
         + " | jalan backend|dasbor|gerbang");
-      process.exit(perintah ? 1 : 0);
+      process.exit(commands ? 1 : 0);
   }
 }
 
-utama().catch((e) => gagal(e.stack || String(e)));
+main().catch((e) => failed(e.stack || String(e)));

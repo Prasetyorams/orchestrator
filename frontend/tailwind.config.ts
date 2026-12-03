@@ -9,9 +9,9 @@ import type { Config } from "tailwindcss";
  * Variabelnya berisi tiga kanal "R G B" tanpa rgb(), supaya pengubah
  * keburaman Tailwind (/20, /70) tetap bekerja.
  */
-const v = (nama: string) => `rgb(var(--${nama}) / <alpha-value>)`;
+const v = (name: string) => `rgb(var(--${name}) / <alpha-value>)`;
 
-const LANGKAH = [50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950];
+const STEPS = [50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950];
 
 /**
  * Skala Tailwind yang ADAPTIF: slate, red, amber, blue, dan emerald dipakai
@@ -21,13 +21,15 @@ const LANGKAH = [50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950];
  * (tirai dialog, blok kode) memakai black, white, atau neutral, yang tidak
  * diubah di sini.
  */
-const skala = (nama: string) => Object.fromEntries(LANGKAH.map((l) => [l, v(`${nama}-${l}`)]));
+const scale = (name: string) => Object.fromEntries(STEPS.map((l) => [l, v(`${name}-${l}`)]));
 
 const config: Config = {
   darkMode: "class",
   content: [
     "./app/**/*.{ts,tsx}",
     "./components/**/*.{ts,tsx}",
+    "./features/**/*.{ts,tsx}",
+    "./hooks/**/*.{ts,tsx}",
     "./lib/**/*.{ts,tsx}",
   ],
   theme: {
@@ -51,11 +53,11 @@ const config: Config = {
         warn: v("c-warn"),
         danger: v("c-danger"),
 
-        slate: skala("slate"),
-        red: skala("red"),
-        amber: skala("amber"),
-        blue: skala("blue"),
-        emerald: skala("emerald"),
+        slate: scale("slate"),
+        red: scale("red"),
+        amber: scale("amber"),
+        blue: scale("blue"),
+        emerald: scale("emerald"),
       },
 
       // Warna yang dipakai sebagai TEKS punya nilai sendiri. Satu biru tidak

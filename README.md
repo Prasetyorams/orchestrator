@@ -1,8 +1,7 @@
 # Open Orchestrator
 
 Pusat kendali untuk robot, proses, pekerjaan, antrean, aset, dan catatan
-jalannya automasi JakForge — pasangan orchestrator untuk JakForge Studio dan
-JakRunner.
+jalannya automasi — pasangan orchestrator untuk Open Studio dan Open Assistant.
 
 | Bagian | Tumpukan |
 |---|---|
@@ -51,27 +50,17 @@ Uji backend: `mvn test` di `backend/`. Pemeriksaan tipe frontend:
 
 ---
 
-## Menyambungkan Studio dan JakRunner
+## Menyambungkan Open Studio dan Open Assistant
 
-**Studio:** tab **Design** → grup **ForgeHub** (nama lama di Studio) → **Sambungkan**, isi alamat
-API (`http://localhost:8080`) dan akunmu. **Terbitkan** mengirim proyek yang
-terbuka sebagai paket, dan prosesnya langsung bisa dijalankan robot.
+**Open Studio:** tab **Design** → grup **Orchestrator** → **Sambungkan**, isi alamat API
+(`http://localhost:8080`) dan akun Anda. **Terbitkan** mengirim proyek yang terbuka sebagai paket,
+dan prosesnya langsung bisa dijalankan robot.
 
-**JakRunner:** buat `jakrunner.json` di sebelah `JakRunner.exe`:
+**Open Assistant:** **Sambungkan** → **Masuk lewat dasbor**, lalu setujui di peramban. Robot attended
+terdaftar sendiri. Untuk mesin unattended, pakai machine key dari Tenant › Robot › Mesin.
 
-```json
-{
-  "forgeHubUrl": "http://localhost:8080",
-  "username": "Robot_Saya",
-  "password": "...",
-  "robotName": ""
-}
-```
-
-Nama kuncinya memang masih `forgeHubUrl` — JakRunner membacanya dengan nama
-itu. Pakai akun robot (peran **Robot**), bukan akun admin. Robot mendaftar
-sendiri pada denyut pertama; `robotName` kosong berarti
-`<nama-mesin>-<nama-pengguna>`.
+Setelan lama `jakrunner.json` (kunci `forgeHubUrl`) di sebelah program masih dibaca Open Assistant,
+tetapi tidak perlu dibuat lagi.
 
 ---
 
@@ -83,8 +72,8 @@ Pemanggilnya ada di [repo Studio](https://github.com/Fahib16/Studio):
 
 | Klien | Berkas di repo Studio |
 |---|---|
-| Studio (Terbitkan, Sambungkan) | `OpenRPA/ForgeHub/StudioForgeHubClient.cs` |
-| JakRunner (denyut, pekerjaan, log) | `JakRunner/Core/ForgeHubClient.cs` |
+| Open Studio (Terbitkan, Sambungkan) | `OpenStudio/Orchestrator/StudioOrchestratorClient.cs` |
+| Open Assistant (denyut, pekerjaan, log) | `OpenAssistant/Core/AssistantOrchestratorClient.cs` |
 | Activity kategori Orchestrator | `Custom.Orchestrator/Runtime/HubConnection.cs` |
 
 Jadi yang harus dijaga di sini adalah **bentuk API-nya**: mengganti alamat
@@ -93,7 +82,7 @@ sudah terpasang, dan gejalanya muncul di mesin robot, jauh dari sini.
 
 Kontrak lengkapnya — yang berlaku sekarang (v1) dan usulan untuk Robot Agent
 unattended (v2) — ada di **[ROBOT-API.md](ROBOT-API.md)**.
-`tools/uji-api.ps1` memeriksa kontrak v1 terhadap backend yang berjalan.
+`tools/test-api.ps1` memeriksa kontrak v1 terhadap backend yang berjalan.
 
 ---
 
@@ -101,7 +90,7 @@ unattended (v2) — ada di **[ROBOT-API.md](ROBOT-API.md)**.
 
 ```
 backend/
-  src/main/java/id/jakforge/openorchestrator/
+  src/main/java/com/openorchestrator/
     controller/     satu controller per sumber daya, di bawah /api/<sumber>
     service/        logika; menerima principal dan memeriksa folder
     repository/     semua SQL (JDBC, tanpa JPA)
@@ -112,16 +101,30 @@ backend/
     common/, model/ pembantu dan enum bersama
   src/main/resources/
     application.yml
-    db/migration/   V1–V7 (Flyway; berkas yang sudah dijalankan tidak diubah)
+    db/migration/   Flyway; berkas yang sudah dijalankan tidak diubah, termasuk namanya
   legacy/           kode JPA lama, tidak dikompilasi
 frontend/
-  app/              satu folder per halaman
-  components/       Shell, TopNav, FolderSidebar, NavBar, dialog, tabel
-  lib/              klien API, izin, folder, tema, bahasa (kamus en/jv)
+  app/              rute saja: halaman tipis, layout, dan penerus /api
+  features/         isi tiap halaman beserta dialognya, satu folder per fitur
+  components/       layout/ (bilah atas, bilah folder) dan ui/ (tabel, dialog, tombol)
+  hooks/            hook React bersama
+  lib/              bahasa dan kamus (en/jv), tema, navigasi, folder, pembantu
+  services/         klien HTTP, sesi masuk, dan OpenOrchestratorApi
+  types/, constants/  bentuk data API dan konstantanya
 tools/
-  buat-ikon.mjs     membangkitkan favicon.ico dan apple-icon.png dari icon.svg
-  uji-*.ps1         uji API manual; butuh data proses yang sudah ada
+  generate-icons.mjs  membangkitkan favicon.ico dan apple-icon.png dari icon.svg
+  test-*.ps1          uji API manual; butuh data proses yang sudah ada
+  external-api/       contoh klien API eksternal
+  windows-server/     pasang dan jalankan tanpa Docker (perintah oo)
 ```
+
+
+### Konvensi kode
+
+- Identifier, nama berkas, dan folder memakai **Bahasa Inggris**: `camelCase` untuk variabel dan fungsi,
+  `PascalCase` untuk kelas, tipe, dan komponen, `UPPER_SNAKE_CASE` untuk konstanta.
+- Teks layar ditulis dalam Bahasa Indonesia lewat `t("…")`; terjemahannya di `frontend/lib/dictionaries/`.
+- Komponen baru ditaruh di `features/<fitur>/`; pindahkan ke `components/` hanya kalau dipakai beberapa fitur.
 
 ---
 

@@ -44,7 +44,7 @@ Unggah Paket), di samping Terbitkan dari Studio — `POST /api/packages/upload`.
 menyebut sumbernya (`STUDIO`/`MANUAL_UPLOAD`); versi yang masih dipakai proses atau job robot
 tidak bisa dihapus (`409 PACKAGE_IN_USE`); nama/versi paket diperiksa dengan aturan yang sama di
 kedua jalur. Kontrak robot tidak berubah, tetapi **ada penyesuaian yang diminta** — terutama
-JakRunner attended jalur v1 yang belum mengunduh paket. Catatan: Bagian 4 (20 Okt 2026).
+Open Assistant attended jalur v1 yang belum mengunduh paket. Catatan: Bagian 4 (20 Okt 2026).
 
 **Tambahan V18** (`V18__sesi_dasbor.sql`): **batas waktu sesi menganggur** untuk dasbor, diatur di
 Tenant › Setelan › Sesi & Keamanan dan ditegakkan server. Hanya token yang diterbitkan untuk
@@ -53,7 +53,7 @@ perlu diubah. Catatan: Bagian 4 (20 Okt 2026, V18).
 
 Dokumen ini punya dua bagian:
 
-- **v1** — API untuk JakRunner (attended), Studio, activities `Custom.Orchestrator`, dan
+- **v1** — API untuk Open Assistant (attended), Studio, activities `Custom.Orchestrator`, dan
   Robot Agent yang masuk dengan akun pengguna. Tetap didukung.
 - **v2** — API untuk Robot Agent unattended (layanan Windows, satu per mesin), di bawah
   `/api/agent/`, masuk dengan **machine key**. Tidak mengubah perilaku v1.
@@ -270,7 +270,7 @@ Penolakan untuk robot:
 
 | Endpoint | Dipakai oleh |
 |---|---|
-| `POST /api/logs` | JakRunner, agent v1 |
+| `POST /api/logs` | Open Assistant, agent v1 |
 | `POST /api/packages`, `GET /api/processes`, `POST /api/jobs` | Studio (Terbitkan, Start Job) |
 | `GET /api/jobs/{id}`, `GET /api/jobs?state=` | Activity Start Job, rekonsiliasi agent v1 |
 | `GET /api/assets/{nama}/value`, `GET /api/credentials/{nama}/value` | Activity Get Asset / Credential |
@@ -715,12 +715,12 @@ Belum:
 
 # Bagian 4 — Catatan integrasi untuk sisi robot (V9)
 
-Untuk tim Studio/robot. Dibaca dari kode Studio `main` (`f5e075b`) dan cabang JakRunner
+Untuk tim Studio/robot. Dibaca dari kode Studio `main` (`f5e075b`) dan cabang Open Assistant
 `claude/interesting-sanderson-e62fa8-zvdgmb` (`a43c4f3`) per 30 Sep 2026.
 
 ## Yang WAJIB diubah: tidak ada
 
-Semua perubahan V9 menambah. Robot, JakRunner, dan Studio yang sekarang tetap bekerja tanpa
+Semua perubahan V9 menambah. Robot, Open Assistant, dan Studio yang sekarang tetap bekerja tanpa
 diubah. Yang perlu diketahui karena perilakunya berubah:
 
 - **Prioritas di Start Job (activity Studio dan `POST /api/jobs`)** hanya `Low`, `Normal`,
@@ -728,7 +728,7 @@ diubah. Yang perlu diketahui karena perilakunya berubah:
   ("Prioritas tidak dikenal: …"); dulu diterima diam-diam lalu diurutkan seperti `Low`.
   Tanpa prioritas = `Inherited` = prioritas bawaan proses (Normal selama belum diubah).
 - **Job yang meminta mesin** (dari Start Job dasbor) hanya diambil robot yang `machineName`
-  denyutnya sama persis dengan nama mesin itu. JakRunner dan agent mengirim
+  denyutnya sama persis dengan nama mesin itu. Open Assistant dan agent mengirim
   `Environment.MachineName`, jadi sudah cocok. Job dari Studio dan pemicu tidak meminta mesin
   maupun tipe runtime — tidak berubah.
 - **Job v1 `STOPPING` yang robotnya diam 90 detik** kini menjadi `STOPPED` (kesimpulan server);
@@ -738,7 +738,7 @@ diubah. Yang perlu diketahui karena perilakunya berubah:
 
 ## Yang disarankan, per komponen
 
-**JakRunner (cabang di atas).** Denyutnya (`pausedJobId`, `pauseSource`, 5 detik selama sibuk)
+**Open Assistant (cabang di atas).** Denyutnya (`pausedJobId`, `pauseSource`, 5 detik selama sibuk)
 dan penanganan `StopJob`/`PauseJob`/`ResumeJob` sudah persis sesuai server. Dua hal:
 
 1. `KillJob` belum ditangani (diabaikan — sesuai kontrak, tidak rusak). Server mengirimnya
@@ -746,7 +746,7 @@ dan penanganan `StopJob`/`PauseJob`/`ResumeJob` sudah persis sesuai server. Dua 
    hentikan paksa seketika, tanpa menunggu 30 detik jeda `LocalExecution`.
 2. **Lanjutkan di PC robot untuk jeda dari dasbor.** Selama permintaan jeda dari dasbor masih
    berlaku, server terus mengirim `PauseJob` (tabel di usulan), jadi job yang dilanjutkan di
-   PC akan dijeda lagi dalam ±5 detik. Saran: matikan tombol Lanjutkan JakRunner selama
+   PC akan dijeda lagi dalam ±5 detik. Saran: matikan tombol Lanjutkan Open Assistant selama
    `pauseSource = dashboard`, dengan keterangan "Dijeda dari dasbor". Kalau yang diinginkan
    justru Lanjutkan lokal membatalkan permintaan dasbor, kabari kami — server perlu tanda
    baru untuk itu.
@@ -756,7 +756,7 @@ dan mengabaikan jenis lain — benar menurut kontrak. Untuk mendukung aksi dasbo
 
 - `KillJob` → jalur paksa `JobRunner`, bukan berhenti rapi.
 - `PauseJob`/`ResumeJob` → tahan runtime sebelum activity berikutnya (mekanisme yang sama
-  dengan perintah debug `pause` di cabang JakRunner), lalu sebut `pausedJobId` +
+  dengan perintah debug `pause` di cabang Open Assistant), lalu sebut `pausedJobId` +
   `pauseSource` di denyut.
 - Tambahkan `jobs.pause` dan `jobs.kill` ke `OrchestratorCapabilities`.
 
@@ -776,11 +776,11 @@ jawaban klaim hanya informasi; kapasitas per tipe runtime diurus server.
 
 ## Cara menguji jeda dengan dasbor
 
-1. Jalankan workflow panjang (mis. beberapa Delay) di JakRunner lewat dasbor.
+1. Jalankan workflow panjang (mis. beberapa Delay) di Open Assistant lewat dasbor.
 2. Pekerjaan › ⋮ › **Jeda** → baris menampilkan "Menunggu robot menjeda…", lalu **Dijeda**
-   begitu JakRunner melaporkannya (≤ 5 detik).
+   begitu Open Assistant melaporkannya (≤ 5 detik).
 3. ⋮ › **Lanjutkan** → "Menunggu robot melanjutkan…", lalu kembali Berjalan.
-4. Tombol Jeda di JakRunner → dasbor menampilkan "Dijeda di PC robot", dan Lanjutkan di dasbor
+4. Tombol Jeda di Open Assistant → dasbor menampilkan "Dijeda di PC robot", dan Lanjutkan di dasbor
    nonaktif (server juga menolaknya `409`): jeda itu hanya dilanjutkan di PC robot.
 5. ⋮ › **Matikan** → `StopJob` + `KillJob`; log job mencatat siapa yang memintanya.
 
@@ -801,7 +801,7 @@ domain — tanpa build ulang dan tanpa setelan CORS.
 
 Untuk sisi robot:
 
-- **Tidak ada yang berubah.** Studio, JakRunner, dan Robot Agent tetap memanggil backend
+- **Tidak ada yang berubah.** Studio, Open Assistant, dan Robot Agent tetap memanggil backend
   langsung: `http://<IP-host>:8080` saat uji, `https://api.<domain>` di server. Jangan
   arahkan mereka ke port 3000 (dasbor).
 - Menjalankan Docker Orchestrator sendiri untuk uji: `NEXT_PUBLIC_API_URL` di `.env` boleh
@@ -810,8 +810,8 @@ Untuk sisi robot:
 - Uji di VM kini bisa sekalian memantau dari dasbor di dalam VM: buka `http://<IP-host>:3000`
   (Ctrl+F5 kalau halaman lama masih tersimpan di cache).
 
-Kodenya: `frontend/app/api/[...jalur]/route.ts` (penerus), `frontend/lib/api.ts`
-(`alamatApi`), dan `API_INTERNAL_URL` di `docker-compose.yml`. Penyebaran di server:
+Kodenya: `frontend/app/api/[...path]/route.ts` (penerus), `frontend/services/httpClient.ts`
+(`getApiUrl`), dan `API_INTERNAL_URL` di `docker-compose.yml`. Penyebaran di server:
 `DEPLOY.md` langkah `.env`.
 
 ## Saringan halaman Catatan: Mesin, Proses, Host Identity (30 Sep 2026, V10)
@@ -826,7 +826,7 @@ Untuk sisi robot:
   ditulis: dari job-nya (mesin dan akun Windows job itu), atau dari robotnya (mesin yang
   terikat atau mesin dari denyut, dan akun Windows yang diatur di dasbor). Nilai yang dikirim
   robot tidak pernah ditimpa.
-- **Disarankan untuk JakRunner dan agent v1:** kirim `hostIdentity` per baris di
+- **Disarankan untuk Open Assistant dan agent v1:** kirim `hostIdentity` per baris di
   `POST /api/logs`, berisi akun Windows yang menjalankan robot (`DOMAIN\user`, mis.
   `Environment.UserDomainName + "\\" + Environment.UserName`). Tanpa itu, baris robot
   attended hanya punya Host Identity kalau akun Windows robotnya diisi di dasbor.
@@ -854,13 +854,13 @@ PR #4 (masuk lewat dasbor) → Bagian 5, dengan jawaban pertanyaan PR #4 dan
 `CATATAN-IDENTITAS-OPEN-ASSISTANT.md` di 5.6–5.7. Kemampuannya `agent.triggers` dan
 `assistant.signin` di `/api/health`. Satu beda dari usulan: cron **lima ruas**, bukan enam.
 
-**Yang WAJIB diubah: tidak ada.** Semuanya menambah; JakRunner, Robot Agent (v1 maupun v2),
+**Yang WAJIB diubah: tidak ada.** Semuanya menambah; Open Assistant, Robot Agent (v1 maupun v2),
 dan Studio yang sekarang tetap bekerja.
 
 **Yang berubah perilakunya — mesin per folder (V12, Bagian 6):**
 
 - Robot hanya mengambil job dari folder tempat **mesinnya terdaftar**, selain robotnya
-  ditugaskan ke folder itu. Berlaku untuk semua robot, attended juga (JakRunner, Open
+  ditugaskan ke folder itu. Berlaku untuk semua robot, attended juga (Open
   Assistant). Mesin baru — dibuat di dasbor, lahir dari denyut pertama, atau dari masuk Open
   Assistant — otomatis terdaftar di **Shared**, jadi uji di Shared tidak berubah. Untuk
   folder lain: dasbor › Setelan folder › tab **Mesin** › Tambah Mesin, atau tombol
@@ -885,7 +885,7 @@ dan Studio yang sekarang tetap bekerja.
 - **Studio — activity Start Job:** tampilkan `error` dari jawaban `409` apa adanya. Kalau
   nanti ada pilihan mesin, ambil dari `GET /api/processes/{processId}/available-machines`,
   bukan `GET /api/machines`.
-- **JakRunner dan Robot Agent:** tidak ada. Kalau job di folder selain Shared tidak pernah
+- **Open Assistant dan Robot Agent:** tidak ada. Kalau job di folder selain Shared tidak pernah
   diambil, periksa dulu apakah mesinnya terdaftar di folder itu.
 
 **Cara menguji mesin per folder (VM):**
@@ -1286,7 +1286,7 @@ didaftarkan admin yang bisa masuk; akun AD lain ditolak walau sandinya benar. Pe
 diatur di Orchestrator. Fitur ini **mati secara bawaan** (`AD_AUTH_ENABLED=false`) dan **belum
 di-deploy** (migrasi `V19__akun_windows_ad.sql`).
 
-**Tidak ada perubahan wajib di sisi robot/Studio** selama akun yang dipakai Studio, JakRunner,
+**Tidak ada perubahan wajib di sisi robot/Studio** selama akun yang dipakai Studio, Open Assistant,
 Robot Agent v1, dan activity `Custom.Orchestrator` tetap **akun lokal**. Robot Agent v2 (machine key,
 `/api/agent/*`) dan executor token tidak terkena.
 
@@ -2196,7 +2196,7 @@ robot. Kemampuan `folder.machines` di `/api/health`.
 
 - Robot mengambil job sebuah folder hanya kalau (1) robotnya ditugaskan ke folder itu — atau
   job-nya menyebut robot itu langsung — **dan** (2) **mesinnya terdaftar di folder itu** dan
-  keadaannya `Active`. Berlaku untuk `GET /api/jobs/next` (v1: JakRunner, Open Assistant)
+  keadaannya `Active`. Berlaku untuk `GET /api/jobs/next` (v1: Open Assistant)
   dan `POST /api/agent/jobs/claim` (v2). Yang tidak memenuhi: tidak mendapat job (seperti
   antrean kosong), bukan galat.
 - Mesin robot v1 = mesin bernama `machineName` di denyutnya; robot v2 = mesin yang diikat.
@@ -2207,7 +2207,7 @@ robot. Kemampuan `folder.machines` di `/api/health`.
   mendaftarkannya: Setelan folder › tab **Mesin** › Tambah Mesin, atau **Daftarkan mesin** di
   tab Robot (robot yang mesinnya belum terdaftar diberi tanda). Subfolder baru mewarisi mesin
   induknya.
-- **Attended juga:** PC orang yang memakai Open Assistant/JakRunner harus terdaftar di folder
+- **Attended juga:** PC orang yang memakai Open Assistant harus terdaftar di folder
   proses yang dijalankannya. Kalau job di folder selain Shared tidak pernah diambil, periksa
   ini dulu.
 - Mesin yang ditanam server saat naik (nama host container) tidak didaftarkan ke folder mana
@@ -2276,7 +2276,7 @@ Folder: "Tambah mesin" / "Keluarkan mesin").
 - **Studio (activity / tombol Start Job):** tampilkan `error` dari jawaban `409` apa adanya;
   bercabang dengan `errorCode` kalau perlu. Kalau ada pilihan mesin, ambil dari
   `GET /api/processes/{id}/available-machines`, bukan `GET /api/machines`.
-- **Open Assistant / JakRunner:** tidak ada perubahan; kalau job di folder selain Shared tidak
+- **Open Assistant:** tidak ada perubahan; kalau job di folder selain Shared tidak
   pernah diambil, mesinnya belum terdaftar di folder itu (6.1).
 - **Robot Agent:** tidak ada perubahan. `GET /api/agent/triggers` kini hanya menyebut pemicu
   di folder tempat mesinnya terdaftar (2.10).

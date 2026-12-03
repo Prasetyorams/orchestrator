@@ -1,11 +1,11 @@
 import type { ReactNode } from "react";
-import { Bagian } from "@/components/Bagian";
-import { SUBTAB } from "@/lib/navigasi";
+import { SectionLayout } from "@/components/layout/SectionLayout";
+import { SUB_TABS } from "@/lib/navigation";
 
-export default function LayoutAutomations({ children }: { children: ReactNode }) {
+export default function AutomationLayout({ children }: { children: ReactNode }) {
   return (
-    <Bagian judul="Automations" subtab={SUBTAB.automation}>
+    <SectionLayout title="Automations" subTabs={SUB_TABS.automation}>
       {children}
-    </Bagian>
+    </SectionLayout>
   );
 }

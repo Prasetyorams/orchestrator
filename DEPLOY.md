@@ -13,7 +13,7 @@ Perintah diketik di server lewat SSH, kecuali yang ditandai **(di laptop)**.
 ```
 Internet ──HTTPS──► Caddy (port 443) ──► frontend  (dasbor, :3000)
                                      └─► backend   (API, :8080) ──► PostgreSQL (:5432, hanya di dalam)
-Studio / JakRunner ──HTTPS──► backend
+Studio / Assistant ──HTTPS──► backend
 ```
 
 Hanya Caddy yang terbuka ke internet. Port 3000, 8080, dan 5432 ditutup dari luar.
@@ -300,13 +300,12 @@ MENGHAPUS data di server, jadi aman hanya selama datanya memang belum ada.
 
 ---
 
-## 11. Sambungkan Studio dan JakRunner
+## 11. Sambungkan Open Studio dan Open Assistant
 
 - **Studio:** alamat orchestrator → `https://api.orchestrator.domainmu.com`,
   lalu login dengan akunmu.
-- **JakRunner:** di `jakrunner.json`, `forgeHubUrl` →
-  `https://api.orchestrator.domainmu.com` (nama kuncinya memang masih
-  `forgeHubUrl`); pakai akun robot.
+- **Open Assistant:** **Sambungkan** → **Masuk lewat dasbor** dengan alamat
+  `https://api.orchestrator.domainmu.com`.
 
 - [ ] Robot muncul **online** di menu Robots
 - [ ] Satu job percobaan dari dasbor berjalan sampai selesai

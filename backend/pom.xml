@@ -11,11 +11,11 @@
         <relativePath/>
     </parent>
 
-    <groupId>id.jakforge</groupId>
+    <groupId>com.openorchestrator</groupId>
     <artifactId>openorchestrator</artifactId>
     <version>1.0.0</version>
     <name>OpenOrchestrator</name>
-    <description>Orchestrator JakForge: mengelola robot, proses, antrean, dan catatan jalannya automasi.</description>
+    <description>Open Orchestrator: manages robots, processes, queues, and automation logs.</description>
 
     <properties>
         <java.version>25</java.version>

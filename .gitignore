@@ -33,5 +33,5 @@ backend/bin/
 .idea/
 *.log
 
-# Paket server Windows dari tools/windows-server/susun-paket.mjs.
+# Paket server Windows dari tools/windows-server/build-package.mjs.
 /dist/

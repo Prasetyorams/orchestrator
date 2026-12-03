@@ -1,7 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import type { ComponentType, ReactNode } from "react";
+import Link from "next/link";
 import { useT } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
@@ -56,7 +56,7 @@ export function CardBody({ className, children }: { className?: string; children
 export function KpiCard({
   label,
   value,
-  icon: Ikon,
+  icon: Icon,
   href,
   hint,
 }: {
@@ -67,9 +67,9 @@ export function KpiCard({
   /** Keterangan kecil di bawah angka. */
   hint?: string;
 }) {
-  const isi = (
+  const content = (
     <>
-      <Ikon className="h-8 w-8 shrink-0 text-brand 2xl:h-9 2xl:w-9" strokeWidth={1.6} />
+      <Icon className="h-8 w-8 shrink-0 text-brand 2xl:h-9 2xl:w-9" strokeWidth={1.6} />
       <div className="min-w-0 flex-1 text-right">
         <p className="truncate text-sm text-ink">{label}</p>
         <p className="mt-1 text-[28px] font-semibold leading-none text-brand">{value}</p>
@@ -80,31 +80,31 @@ export function KpiCard({
     </>
   );
 
-  const kelas = "flex items-center gap-3 rounded-lg border border-line bg-card px-4 py-4 shadow-sm 2xl:gap-4 2xl:px-5";
+  const cssClass = "flex items-center gap-3 rounded-lg border border-line bg-card px-4 py-4 shadow-sm 2xl:gap-4 2xl:px-5";
 
-  if (!href) return <div className={kelas}>{isi}</div>;
+  if (!href) return <div className={cssClass}>{content}</div>;
 
   return (
     <Link
       href={href}
       className={cn(
-        kelas,
+        cssClass,
         "transition hover:border-brandLine hover:shadow-md",
         "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand",
       )}
     >
-      {isi}
+      {content}
     </Link>
   );
 }
 
 /** Kotak galat merah di atas isi halaman. Kosong berarti tidak digambar. */
-export function Galat({ pesan, className }: { pesan?: string | null; className?: string }) {
-  if (!pesan) return null;
+export function ErrorNotice({ message, className }: { message?: string | null; className?: string }) {
+  if (!message) return null;
 
   return (
     <p role="alert" className={cn("rounded-lg bg-red-50 px-4 py-2 text-sm text-danger", className)}>
-      {pesan}
+      {message}
     </p>
   );
 }
@@ -140,7 +140,7 @@ const badgeTone: Record<string, string> = {
   FAILED: "bg-red-50 text-danger ring-red-200",
   FATAL: "bg-red-100 text-danger ring-red-300",
   ERROR: "bg-red-50 text-danger ring-red-200",
-  // WARN dan WARNING satu tingkat dengan dua ejaan; JakRunner mengirim WARN.
+  // WARN dan WARNING satu tingkat dengan dua ejaan; Open Assistant mengirim WARN.
   WARN: "bg-amber-50 text-warn ring-amber-200",
   WARNING: "bg-amber-50 text-warn ring-amber-200",
   INFO: "bg-blue-50 text-info ring-blue-200",
@@ -149,9 +149,9 @@ const badgeTone: Record<string, string> = {
 /**
  * Nama keadaan dalam bahasa antarmuka. Yang tidak ada di sini — tingkat
  * catatan, tipe aset, nama peran — tampil apa adanya: itu istilah teknis
- * yang juga tertulis begitu di Studio dan JakRunner.
+ * yang juga tertulis begitu di Studio dan Open Assistant.
  */
-const LABEL_KEADAAN: Record<string, string> = {
+const STATE_LABELS: Record<string, string> = {
   PENDING: "Menunggu",
   ASSIGNED: "Diambil robot",
   PREPARING_SESSION: "Menyiapkan sesi",
@@ -177,13 +177,13 @@ const LABEL_KEADAAN: Record<string, string> = {
 };
 
 /** Nama keadaan pekerjaan, robot, atau butir antrean — belum diterjemahkan. */
-export function labelKeadaan(value: string): string {
-  return LABEL_KEADAAN[value?.toUpperCase()] ?? value;
+export function getStateLabel(value: string): string {
+  return STATE_LABELS[value?.toUpperCase()] ?? value;
 }
 
 /** Keadaan mesin yang diatur di halaman Mesin (Active, Maintenance, Disabled) — belum diterjemahkan. */
-export function labelKeadaanMesin(keadaan: string | null | undefined): string {
-  return ({ Active: "Aktif", Maintenance: "Pemeliharaan", Disabled: "Nonaktif" } as Record<string, string>)[keadaan ?? ""] ?? keadaan ?? "-";
+export function getMachineStateLabel(state: string | null | undefined): string {
+  return ({ Active: "Aktif", Maintenance: "Pemeliharaan", Disabled: "Nonaktif" } as Record<string, string>)[state ?? ""] ?? state ?? "-";
 }
 
 export function Badge({ value, label }: { value: string; label?: string }) {
@@ -197,7 +197,7 @@ export function Badge({ value, label }: { value: string; label?: string }) {
         tone,
       )}
     >
-      {label ?? t(labelKeadaan(value))}
+      {label ?? t(getStateLabel(value))}
     </span>
   );
 }
@@ -309,16 +309,4 @@ export function Table({ head, children }: { head: string[]; children: ReactNode 
       </table>
     </div>
   );
-}
-
-export function Row({ children }: { children: ReactNode }) {
-  return <tr className="border-b border-line/70 last:border-0 hover:bg-slate-50/60">{children}</tr>;
-}
-
-export function Cell({ children, className }: { children: ReactNode; className?: string }) {
-  return <td className={cn("px-5 py-3 align-middle", className)}>{children}</td>;
-}
-
-export function EmptyState({ message }: { message: string }) {
-  return <p className="px-5 py-8 text-center text-sm text-muted">{message}</p>;
 }

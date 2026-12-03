@@ -1,11 +1,11 @@
 import type { ReactNode } from "react";
-import { Bagian } from "@/components/Bagian";
-import { SUBTAB } from "@/lib/navigasi";
+import { SectionLayout } from "@/components/layout/SectionLayout";
+import { SUB_TABS } from "@/lib/navigation";
 
-export default function LayoutPemantauan({ children }: { children: ReactNode }) {
+export default function MonitoringLayout({ children }: { children: ReactNode }) {
   return (
-    <Bagian judul="Pemantauan" subtab={SUBTAB.monitoring}>
+    <SectionLayout title="Pemantauan" subTabs={SUB_TABS.monitoring}>
       {children}
-    </Bagian>
+    </SectionLayout>
   );
 }

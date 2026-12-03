@@ -5,7 +5,7 @@
        dipangkas lewat viewBox, supaya ikonnya tidak mengecil di tab peramban;
        bentuknya sendiri tidak berubah.
        favicon.ico dan apple-icon.png dibangkitkan dari bentuk yang sama oleh
-       tools/buat-ikon.mjs — ubah keduanya bersama-sama. -->
+       tools/generate-icons.mjs — ubah keduanya bersama-sama. -->
   <defs>
     <linearGradient id="openorchestrator-grad" x1="8" y1="8" x2="112" y2="112" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="#FF6B3D"/>

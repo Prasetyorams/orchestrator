@@ -1,11 +1,11 @@
 import type { ReactNode } from "react";
-import { Bagian } from "@/components/Bagian";
-import { SUBTAB } from "@/lib/navigasi";
+import { SectionLayout } from "@/components/layout/SectionLayout";
+import { SUB_TABS } from "@/lib/navigation";
 
-export default function LayoutRobot({ children }: { children: ReactNode }) {
+export default function RobotsLayout({ children }: { children: ReactNode }) {
   return (
-    <Bagian judul="Robot" subtab={SUBTAB.tenantRobot} konteks="tenant">
+    <SectionLayout title="Robot" subTabs={SUB_TABS.tenantRobots} context="tenant">
       {children}
-    </Bagian>
+    </SectionLayout>
   );
 }

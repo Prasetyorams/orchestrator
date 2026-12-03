@@ -179,8 +179,8 @@ itu sedang offline, dan menunggu sampai salah satunya tersambung. Jawaban job me
 ## 5. Contoh integrasi
 
 Skrip lengkap ada di `tools/external-api/`:
-- `contoh-klien.ps1`: PowerShell 5.1+, untuk Windows Server; **teruji** melawan backend uji;
-- `contoh-klien.sh`: curl + jq.
+- `sample-client.ps1`: PowerShell 5.1+, untuk Windows Server; **teruji** melawan backend uji;
+- `sample-client.sh`: curl + jq.
 
 Keduanya meminta token, membuat job dengan Idempotency-Key, lalu memantau sampai terminal atau
 batas waktu. Kredensial **hanya** dari variabel lingkungan atau secret store, tidak pernah ditulis
@@ -259,7 +259,7 @@ Opsional di `application.yml` (`openorchestrator.external-apps`):
 ## 8. Membangun, migrasi, uji, dan deploy
 
 ```bash
-cd backend && mvn -o test          # 439 uji unit
+cd backend && mvn -o test          # 441 uji unit
 cd frontend && npx tsc --noEmit && npx next build
 ```
 
@@ -310,7 +310,7 @@ Migrasi V27 berjalan otomatis lewat Flyway saat backend menyala. Deploy sama sep
 - `Idempotency-Key` dengan sasaran lain: `409`;
 - Robot Agent mengambil job yang memilih robotnya; jawaban membawa `robotName`/`machineName`.
 
-`contoh-klien.ps1` dijalankan sungguhan: job Pending → Running → Successful, keluar 0, keluaran
+`sample-client.ps1` dijalankan sungguhan: job Pending → Running → Successful, keluar 0, keluaran
 tanpa secret atau token.
 
 ## 10. Batasan yang diketahui
