@@ -7,7 +7,7 @@ import { Button, ErrorNotice } from "@/components/ui/primitives";
 import { useT } from "@/lib/i18n";
 import { errorText } from "@/services/httpClient";
 import { OpenOrchestratorApi } from "@/services/orchestratorApi";
-import type { Robot, RobotSettings } from "@/types/api";
+import type { BackgroundSessionMode, Robot, RobotSettings } from "@/types/api";
 
 /** Kedalaman warna sesi RDP; 0 = bawaan klien RDP. */
 const COLOR_DEPTHS = [0, 32, 24, 16, 15];
@@ -33,6 +33,7 @@ export function RobotDialog({ robot, onClose, onDone }: { robot: Robot | null; o
   const [password, setPassword] = useState("");
   const [isPasswordLocal, setPasswordLocal] = useState(robot?.windowsPasswordLocal ?? false);
   const [policy, setPolicy] = useState<"Logoff" | "KeepLoggedIn">(robot?.sessionPolicy ?? "Logoff");
+  const [backgroundMode, setBackgroundMode] = useState<BackgroundSessionMode>(robot?.backgroundSessionMode ?? "UserSession");
   const [width, setWidth] = useState(robot?.resolutionWidth ? String(robot.resolutionWidth) : "");
   const [height, setHeight] = useState(robot?.resolutionHeight ? String(robot.resolutionHeight) : "");
   const [depth, setDepth] = useState(robot?.resolutionDepth ?? 0);
@@ -53,6 +54,7 @@ export function RobotDialog({ robot, onClose, onDone }: { robot: Robot | null; o
               windowsPassword: isPasswordLocal ? undefined : password || undefined,
               windowsPasswordLocal: isPasswordLocal,
               sessionPolicy: policy,
+              backgroundSessionMode: backgroundMode,
               resolutionWidth: Number(width.trim() || "0"),
               resolutionHeight: Number(height.trim() || "0"),
               resolutionDepth: depth,
@@ -163,6 +165,25 @@ export function RobotDialog({ robot, onClose, onDone }: { robot: Robot | null; o
             <select value={policy} onChange={(e) => setPolicy(e.target.value as "Logoff" | "KeepLoggedIn")} className={inputClass}>
               <option value="Logoff">{t("Logoff — tidak ada jendela sisa untuk job berikutnya")}</option>
               <option value="KeepLoggedIn">{t("Tetap login — untuk aplikasi yang harus terus terbuka")}</option>
+            </select>
+          </LabeledInput>
+
+          <LabeledInput
+            label={t("Proses background berjalan di")}
+            hint={
+              backgroundMode === "UserSession"
+                ? undefined
+                : t("Berjalan tanpa sesi Windows, jadi tidak menunggu akun robot login. Tidak ada layar sama sekali, dan aplikasi Office bisa tidak bekerja. Butuh Robot Agent versi baru.")
+            }
+          >
+            <select
+              value={backgroundMode}
+              onChange={(e) => setBackgroundMode(e.target.value as BackgroundSessionMode)}
+              className={inputClass}
+            >
+              <option value="UserSession">{t("Sesi Windows akun robot (bawaan)")}</option>
+              <option value="Session0RobotAccount">{t("Session 0, sebagai akun robot — sandinya disimpan di Orchestrator")}</option>
+              <option value="Session0LocalService">{t("Session 0, sebagai Local Service — tanpa akses jaringan akun robot")}</option>
             </select>
           </LabeledInput>
 

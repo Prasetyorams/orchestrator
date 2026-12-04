@@ -168,6 +168,7 @@ export type Robot = {
   hasWindowsPassword?: boolean;
   windowsPasswordLocal?: boolean;
   sessionPolicy?: "Logoff" | "KeepLoggedIn";
+  backgroundSessionMode?: BackgroundSessionMode;
   /** Dari denyut Robot Agent. */
   agentState?: "Idle" | "Busy" | "Error" | null;
   sessionId?: number | null;
@@ -238,6 +239,9 @@ export type Machine = {
   folders?: string[] | null;
 };
 
+/** Tempat proses background robot berjalan (V32); Session 0 tidak butuh akun robot login. */
+export type BackgroundSessionMode = "UserSession" | "Session0RobotAccount" | "Session0LocalService";
+
 /** Setelan robot yang bisa diubah dari dasbor (POST/PUT /api/robots). */
 export type RobotSettings = {
   type?: string;
@@ -248,6 +252,7 @@ export type RobotSettings = {
   windowsPassword?: string;
   windowsPasswordLocal?: boolean;
   sessionPolicy?: "Logoff" | "KeepLoggedIn";
+  backgroundSessionMode?: BackgroundSessionMode;
   /** Resolusi sesi unattended (V13): lebar dan tinggi berpasangan, 0 = bawaan. */
   resolutionWidth?: number;
   resolutionHeight?: number;

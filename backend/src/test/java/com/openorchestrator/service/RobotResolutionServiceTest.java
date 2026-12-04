@@ -40,11 +40,11 @@ class RobotResolutionServiceTest {
 
     private static CreateRobotRequest create(Integer width, Integer height, Integer depth) {
         return new CreateRobotRequest("VM-ROBOT-01", null, null, "Unattended", null, null, ".\\robot", null, true,
-                "Logoff", width, height, depth);
+                "Logoff", width, height, depth, null);
     }
 
     private static UpdateRobotRequest update(Integer width, Integer height, Integer depth) {
-        return new UpdateRobotRequest(null, null, null, null, null, null, null, null, width, height, depth);
+        return new UpdateRobotRequest(null, null, null, null, null, null, null, null, width, height, depth, null);
     }
 
     /** Robot yang sudah tersimpan dengan resolusi itu. */
@@ -68,7 +68,7 @@ class RobotResolutionServiceTest {
 
     private List<Object> updatedResolution() {
         List<Object> args = database.argumentsOf("UPDATE robots");
-        return args.subList(10, 13);
+        return args.subList(11, 14);
     }
 
     @Test

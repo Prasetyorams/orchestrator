@@ -66,7 +66,8 @@ public class RobotRepository {
                 id, name, machine_name, username, type, environment, description,
                 %s, cpu_percent, memory_mb, last_heartbeat_at, created_at,
                 machine_id, windows_username, windows_password IS NOT NULL AS has_windows_password,
-                windows_password_local, session_policy, agent_state, session_id, session_state, session_ready,
+                windows_password_local, session_policy, background_session_mode, agent_state, session_id, session_state,
+                session_ready,
                 reason_code, reason_text, executor_state, executor_pid, needs_attention,
                 resolution_width, resolution_height, resolution_depth,
                 busy_local_since, busy_local_name, busy_local_trigger,
@@ -247,16 +248,16 @@ public class RobotRepository {
     public void insert(UUID tenantId, String name, String machineName, String username, String type,
                        String environment, String description, UUID machineId, String windowsUsername,
                        String windowsPassword, boolean windowsPasswordLocal, String sessionPolicy,
-                       RobotResolution resolution) {
+                       String backgroundSessionMode, RobotResolution resolution) {
         database.update("""
                 INSERT INTO robots
                     (id, tenant_id, name, machine_name, username, type, environment, description,
                      status, cpu_percent, memory_mb, last_heartbeat_at, created_at,
                      machine_id, windows_username, windows_password, windows_password_local, session_policy,
-                     resolution_width, resolution_height, resolution_depth)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'DISCONNECTED', 0, 0, NULL, now(), ?, ?, ?, ?, ?, ?, ?, ?)
+                     background_session_mode, resolution_width, resolution_height, resolution_depth)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'DISCONNECTED', 0, 0, NULL, now(), ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """, UUID.randomUUID(), tenantId, name, machineName, username, type, environment, description,
-                machineId, windowsUsername, windowsPassword, windowsPasswordLocal, sessionPolicy,
+                machineId, windowsUsername, windowsPassword, windowsPasswordLocal, sessionPolicy, backgroundSessionMode,
                 resolution.width(), resolution.height(), resolution.depth());
     }
 
@@ -264,7 +265,8 @@ public class RobotRepository {
     public Optional<Map<String, Object>> findForUpdate(UUID tenantId, String name) {
         return database.queryRow("""
                 SELECT id, name, machine_id, machine_name, type, environment, description, windows_username,
-                       windows_password_local, session_policy, resolution_width, resolution_height, resolution_depth
+                       windows_password IS NOT NULL AS has_windows_password, windows_password_local,
+                       background_session_mode, session_policy, resolution_width, resolution_height, resolution_depth
                   FROM robots WHERE tenant_id = ? AND name = ?
                 """, tenantId, name);
     }
@@ -275,24 +277,25 @@ public class RobotRepository {
      * @param windowsPassword sandi baru yang sudah disandikan, atau null untuk
      *                        mempertahankan yang lama
      * @param clearPassword   hapus sandi yang tersimpan (sandinya pindah ke mesin robot)
+     * @param clearAttention  beri robot yang ditahan karena gagal login kesempatan lagi
      */
     public void updateConfig(UUID tenantId, UUID robotId, String type, String environment, String description,
                              UUID machineId, String machineName, String windowsUsername, String windowsPassword,
                              boolean clearPassword, boolean windowsPasswordLocal, String sessionPolicy,
-                             RobotResolution resolution) {
+                             String backgroundSessionMode, RobotResolution resolution, boolean clearAttention) {
         database.update("""
                 UPDATE robots
                    SET type = ?, environment = ?, description = ?, machine_id = ?, machine_name = ?,
                        windows_username = ?,
                        windows_password = CASE WHEN ? THEN NULL ELSE COALESCE(?, windows_password) END,
                        windows_password_local = ?,
-                       session_policy = ?,
+                       session_policy = ?, background_session_mode = ?,
                        resolution_width = ?, resolution_height = ?, resolution_depth = ?,
                        needs_attention = CASE WHEN ? THEN NULL ELSE needs_attention END
                  WHERE tenant_id = ? AND id = ?
                 """, type, environment, description, machineId, machineName, windowsUsername, clearPassword,
-                windowsPassword, windowsPasswordLocal, sessionPolicy, resolution.width(), resolution.height(),
-                resolution.depth(), windowsPassword != null || clearPassword, tenantId, robotId);
+                windowsPassword, windowsPasswordLocal, sessionPolicy, backgroundSessionMode, resolution.width(),
+                resolution.height(), resolution.depth(), clearAttention, tenantId, robotId);
     }
 
     public int deleteByName(UUID tenantId, String name) {
@@ -337,11 +340,12 @@ public class RobotRepository {
 
     /**
      * Robot yang dilayani agent mesin ini: yang diikat ke mesinnya lewat dasbor.
-     * Resolusi sesinya (V13) ikut — agent membacanya dari jawaban login.
+     * Resolusi sesinya (V13) dan mode sesi job background-nya (V32) ikut —
+     * agent membacanya dari jawaban login.
      */
     public List<Map<String, Object>> findForMachine(UUID machineId) {
         return database.queryRows("""
-                SELECT id, name, windows_username, session_policy, windows_password_local,
+                SELECT id, name, windows_username, session_policy, windows_password_local, background_session_mode,
                        resolution_width, resolution_height, resolution_depth
                   FROM robots WHERE machine_id = ?
                  ORDER BY name

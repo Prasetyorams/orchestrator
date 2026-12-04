@@ -30,12 +30,16 @@ public record UpdateRobotRequest(
         String sessionPolicy,
         Integer resolutionWidth,
         Integer resolutionHeight,
-        Integer resolutionDepth) {
+        Integer resolutionDepth,
+        @Pattern(regexp = "UserSession|Session0RobotAccount|Session0LocalService",
+                message = "Mode sesi background harus UserSession, Session0RobotAccount, atau Session0LocalService.")
+        String backgroundSessionMode) {
 
     public UpdateRobotRequest {
         type = Strings.emptyToNull(type);
         environment = Strings.emptyToNull(environment);
         windowsPassword = Strings.emptyToNull(windowsPassword);
         sessionPolicy = Strings.emptyToNull(sessionPolicy);
+        backgroundSessionMode = Strings.emptyToNull(backgroundSessionMode);
     }
 }

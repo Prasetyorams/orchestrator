@@ -42,6 +42,7 @@ public class RobotService {
     private static final String AUTO_REGISTERED_MACHINE_DESCRIPTION = "Terdaftar sendiri lewat denyut robot.";
     private static final String ATTENDED = "Attended";
     private static final String SESSION_POLICY_DEFAULT = "Logoff";
+    private static final String SESSION_0_ROBOT_ACCOUNT = "Session0RobotAccount";
     private static final int MAX_ASSISTANT_NAME_ATTEMPTS = 20;
 
     private final RobotRepository robotRepository;
@@ -167,7 +168,7 @@ public class RobotService {
             if (robot == null) {
                 robotRepository.insert(tenantId, name, machineName, username, ATTENDED, "Production",
                         "Open Assistant (masuk lewat dasbor).", null, null, null, false, SESSION_POLICY_DEFAULT,
-                        RobotResolution.DEFAULT);
+                        CreateRobotRequest.DEFAULT_BACKGROUND_SESSION_MODE, RobotResolution.DEFAULT);
 
                 ensureMachineRegistered(tenantId, machineName);
 
@@ -205,9 +206,13 @@ public class RobotService {
         String password = passwordLocal || request.windowsPassword() == null ? null
                 : secretBox.protect(request.windowsPassword());
 
+        requireAccountForSession0(request.type(), request.backgroundSessionMode(), request.windowsUsername(),
+                password != null);
+
         robotRepository.insert(tenantId, request.name(), request.machineName(), request.username(),
                 request.type(), request.environment(), request.description(), machineId,
-                request.windowsUsername(), password, passwordLocal, request.sessionPolicy(), resolution);
+                request.windowsUsername(), password, passwordLocal, request.sessionPolicy(),
+                request.backgroundSessionMode(), resolution);
 
         if (machineId != null) machineRepository.bumpSettingsVersion(machineId);
     }
@@ -249,6 +254,16 @@ public class RobotService {
         String password = passwordLocal || request.windowsPassword() == null ? null
                 : secretBox.protect(request.windowsPassword());
 
+        String backgroundSessionMode = request.backgroundSessionMode() != null ? request.backgroundSessionMode()
+                : (String) current.get("backgroundSessionMode");
+        requireAccountForSession0(type, backgroundSessionMode, windowsUsername,
+                password != null || (!passwordLocal && Boolean.TRUE.equals(current.get("hasWindowsPassword"))));
+
+        // Robot yang ditahan karena gagal login dicoba lagi sesudah cara login-nya
+        // berubah. Di Session 0 penyebabnya bisa hak Windows, bukan sandinya.
+        boolean logonChanged = password != null || passwordLocal
+                || !Objects.equals(backgroundSessionMode, current.get("backgroundSessionMode"));
+
         // Resolusi sesi (V13): yang dikirim di atas yang tersimpan. Mesinnya
         // dinaikkan versi setelannya di bawah, jadi agent masuk ulang dan
         // memakai resolusi baru pada job berikutnya.
@@ -257,7 +272,8 @@ public class RobotService {
                 .with(request.resolutionWidth(), request.resolutionHeight(), request.resolutionDepth()));
 
         robotRepository.updateConfig(tenantId, robotId, type, environment, description, machineId, machineName,
-                windowsUsername, password, passwordLocal, passwordLocal, sessionPolicy, resolution);
+                windowsUsername, password, passwordLocal, passwordLocal, sessionPolicy, backgroundSessionMode,
+                resolution, logonChanged);
 
         if (oldMachineId != null) machineRepository.bumpSettingsVersion(oldMachineId);
         if (machineId != null && !Objects.equals(machineId, oldMachineId)) machineRepository.bumpSettingsVersion(machineId);
@@ -301,6 +317,21 @@ public class RobotService {
 
     private static ApiException robotNotFound(String name) {
         return ApiException.notFound("Robot '" + name + "' tidak ada.");
+    }
+
+    /**
+     * Session 0 dengan akun robot berarti agent login sendiri ke Windows, jadi
+     * akun dan sandinya harus ada di Orchestrator. Tanpa itu agent diam-diam
+     * kembali ke sesi akun robot dan job-nya menunggu ada yang login.
+     */
+    private static void requireAccountForSession0(String type, String mode, String windowsUsername,
+                                                  boolean hasPassword) {
+        if (!SESSION_0_ROBOT_ACCOUNT.equals(mode) || ATTENDED.equalsIgnoreCase(type)) return;
+
+        if (windowsUsername == null || !hasPassword) {
+            throw ApiException.badRequest("Session 0 dengan akun robot butuh akun dan sandi Windows yang disimpan "
+                    + "di Orchestrator.");
+        }
     }
 
     private static RobotResolution requireValid(RobotResolution resolution) {

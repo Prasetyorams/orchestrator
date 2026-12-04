@@ -763,6 +763,14 @@ export const EN: Record<string, string> = {
   "Orchestrator hanya menyimpan nama akunnya; sandinya diisi saat memasang Robot Agent.": "Orchestrator only stores the account name; the password is entered when installing the Robot Agent.",
   "Sesudah job selesai": "After the job finishes",
   "Logoff — tidak ada jendela sisa untuk job berikutnya": "Log off — no leftover windows for the next job",
+  "Proses background berjalan di": "Background processes run in",
+  "Sesi Windows akun robot (bawaan)": "The robot account's Windows session (default)",
+  "Session 0, sebagai akun robot — sandinya disimpan di Orchestrator":
+    "Session 0, as the robot account — its password is stored in Orchestrator",
+  "Session 0, sebagai Local Service — tanpa akses jaringan akun robot":
+    "Session 0, as Local Service — no network access as the robot account",
+  "Berjalan tanpa sesi Windows, jadi tidak menunggu akun robot login. Tidak ada layar sama sekali, dan aplikasi Office bisa tidak bekerja. Butuh Robot Agent versi baru.":
+    "Runs without a Windows session, so it does not wait for the robot account to log on. There is no screen at all, and Office apps may not work. Needs a new Robot Agent version.",
   "Tetap login — untuk aplikasi yang harus terus terbuka": "Stay signed in — for apps that must stay open",
   "Diambil robot": "Assigned",
   "Menyiapkan sesi": "Preparing session",
@@ -1427,6 +1435,10 @@ export const PESAN_EN: Record<string, string> = {
   "Lease minimal 30 detik.": "The lease must be at least 30 seconds.",
   "Lease paling lama 3600 detik.": "The lease can be at most 3600 seconds.",
   "Kebijakan sesi harus Logoff atau KeepLoggedIn.": "The session policy must be Logoff or KeepLoggedIn.",
+  "Mode sesi background harus UserSession, Session0RobotAccount, atau Session0LocalService.":
+    "The background session mode must be UserSession, Session0RobotAccount, or Session0LocalService.",
+  "Session 0 dengan akun robot butuh akun dan sandi Windows yang disimpan di Orchestrator.":
+    "Session 0 as the robot account needs a Windows account and password stored in Orchestrator.",
   "Akun Windows terlalu panjang.": "The Windows account is too long.",
   "Sandi Windows terlalu panjang.": "The Windows password is too long.",
   "Batas waktu tidak boleh negatif.": "The time limit can't be negative.",

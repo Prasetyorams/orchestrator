@@ -350,7 +350,8 @@ Mengubah robot atau mesin menaikkan `settingsVersion` mesin lama dan mesin baru.
   "machine": { "id": "…", "name": "VM-ROBOT-01", "slots": 1, "maxBackgroundJobs": 8, "leaseSeconds": 180 },
   "robots": [ { "id": "…", "name": "Robot_A", "windowsUsername": ".\\robot",
                 "sessionPolicy": "Logoff", "windowsPasswordLocal": false,
-                "resolutionWidth": 1920, "resolutionHeight": 1080, "resolutionDepth": 32 } ],
+                "resolutionWidth": 1920, "resolutionHeight": 1080, "resolutionDepth": 32,
+                "backgroundSessionMode": "UserSession" } ],
   "settings": { "heartbeatSeconds": 15, "heartbeatBusySeconds": 5, "leaseSeconds": 180,
                 "minAgentVersion": "1.0.0", "settingsVersion": 3, "maxLogLinesPerRequest": 500,
                 "maxAttachmentBytes": 2097152, "maxAttachmentsPerJob": 5, "maxOutputBytes": 1048576 }
@@ -469,7 +470,7 @@ Sejak V31 boleh ditambah `acceptForeground` dan `acceptBackground` (bawaan `true
 
 `204` juga kalau: robot sedang memegang job lain (satu robot = satu akun Windows = satu job),
 `session.ready` terakhir `false`, `state` `Error`, robot ditandai **Perlu perhatian**
-(`LogonFailed`, sampai sandinya diganti), atau slot mesin penuh — per tipe runtime, lihat
+(`LogonFailed`, sampai sandi atau `backgroundSessionMode`-nya diganti), atau slot mesin penuh — per tipe runtime, lihat
 2.9. Job background (V31) hanya terkena `Error`, **Perlu perhatian**, dan batasnya sendiri. Alasannya terlihat di dasbor. `403 NotYourRobot` kalau robot bukan milik mesin ini.
 
 `runtimeType` (V9) = tipe runtime yang dipakai job ini di mesin ini; informasi saja, agent
@@ -1592,6 +1593,29 @@ dan tidak ada untuk mesin lain), `command` untuk Stop/Kill/Pause/Resume, `settin
 | key diganti → sambungan ditutup | ≤ ±2 dtk |
 
 **Belum** diuji dengan Robot Agent sungguhan, dan belum di jaringan bank.
+
+## Balasan untuk tim robot: mode Session 0 per robot (PR #21 §7, V32)
+
+Sudah dibuat sesuai §7 catatan Anda dan **sudah di-deploy** (4 Des 2026). Penandanya
+`robots.backgroundSessionMode` di `/api/health`. Field dan
+nilainya sama dengan yang dibaca Studio `b132280`, jadi sisi robot **tidak perlu diubah**.
+
+- `robots[]` di jawaban `POST /api/agent/login` selalu membawa `backgroundSessionMode`: `UserSession` (bawaan),
+  `Session0RobotAccount`, atau `Session0LocalService`. Mengubahnya di dasbor menaikkan `settingsVersion`.
+- Diatur di **Tenant › Robots**, atau lewat `backgroundSessionMode` di `POST /api/robots` dan
+  `PUT /api/robots/{nama}`. Di sini ejaannya harus persis.
+- `Session0RobotAccount` ditolak `400` kalau akun atau sandi Windows-nya tidak tersimpan di Orchestrator, termasuk
+  saat sandinya kemudian dipindah ke mesin robot.
+- Klaim job background tanpa sesi Windows dan `windows-credential` selagi `PREPARING_SESSION` sudah berlaku sejak
+  V31; tidak ada yang berubah.
+
+**Perhatikan `LogonFailed`:** kode ini menahan robotnya untuk **semua** job, termasuk yang memakai layar, sampai admin
+mengganti sandinya. Di Session 0, penyebabnya bisa hak "Log on as a batch job" yang belum diberikan. Karena itu
+penahanannya sekarang juga lepas saat `backgroundSessionMode`-nya diganti. Sesudah haknya diberikan di Windows, admin
+perlu menyimpan ulang sandinya atau mengganti modenya di dasbor.
+
+Diuji dengan agent tiruan melawan PostgreSQL (28 pemeriksaan). **Belum** diuji dengan Robot Agent sungguhan; skenario
+§7.7 menunggu uji Anda di VM.
 
 ## Balasan untuk tim robot: proses background (PR #21, V31)
 
