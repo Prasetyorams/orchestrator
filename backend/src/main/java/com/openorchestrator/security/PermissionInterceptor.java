@@ -95,6 +95,12 @@ public class PermissionInterceptor implements HandlerInterceptor {
     static final String PACKAGE_CONTENT_PATH = "/api/packages/{name}/{version}/content";
     static final String LIBRARY_CONTENT_PATH = "/api/libraries/{name}/{version}/content";
 
+    /**
+     * Daftar folder: satu-satunya endpoint "siapa pun yang sudah masuk" yang juga
+     * dipanggil job — activity yang menyebut folder mencari id-nya di sini.
+     */
+    static final PermissionRule FOLDER_LIST = signedIn(GET, "/api/folders");
+
     static final List<PermissionRule> RULES = List.of(
             // --- sesi dan profil ---
             open(GET, "/api/health"),
@@ -126,7 +132,7 @@ public class PermissionInterceptor implements HandlerInterceptor {
             signedIn(GET, "/api/search"),
 
             // --- folder ---
-            signedIn(GET, "/api/folders"),
+            FOLDER_LIST,
             requires(GET, "/api/folders/manage", "folders.read"),
             requires(POST, "/api/folders", "folders.create"),
             signedIn(POST, "/api/folders/personal"),
@@ -424,8 +430,8 @@ public class PermissionInterceptor implements HandlerInterceptor {
         if (principal.isExecutor()) {
             agentAccessService.requireActiveExecutor(principal);
 
-            // Endpoint untuk orang (profil, beranda, folder): executor tidak punya urusan di sana.
-            if (rule.access() == Access.AUTHENTICATED) {
+            // Endpoint untuk orang (profil, beranda, anggota folder): executor tidak punya urusan di sana.
+            if (rule.access() == Access.AUTHENTICATED && !FOLDER_LIST.equals(rule)) {
                 throw ApiException.forbidden("Token executor tidak berlaku untuk endpoint ini.");
             }
         }

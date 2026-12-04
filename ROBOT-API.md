@@ -1625,10 +1625,19 @@ Sekarang hanya dari folder yang boleh dibuka.
   tidak ikut lagi; anaknya tampil di bawah leluhur terdekat yang terlihat, atau di akar.
 - `GET /api/assets` dan `GET /api/credentials` tanpa `folderId` hanya memuat folder-folder itu.
 
-### Yang perlu Anda lakukan
+### Kolom Folder Path di job unattended (4 Des 2026)
 
-Pemilih folder yang disebut di issue #20 (membaca `assets.folderValue`, mengirim `?folderId=`) belum
-kami temukan di `Fahib16/Studio` `main` (`46d9c6f`). Mohon di-push supaya bisa kami cocokkan.
+Pemilih folder Anda (`aab11ab`, `50bfee4`) sudah kami cocokkan. Satu hal gagal: activity yang
+**Folder Path**-nya diisi memanggil `GET /api/folders`, dan token executor dulu dijawab `403`, sehingga
+job unattended berhenti dengan "Folder Orchestrator '...' tidak ditemukan". Sudah kami perbaiki di
+Orchestrator; sisi robot **tidak perlu diubah**.
+
+Untuk token executor, `GET /api/folders` berisi:
+
+- folder tempat robotnya ditugaskan dan folder job-nya, dengan `accessible: true`;
+- folder induknya yang tidak boleh dibuka, hanya `id`, `parentId`, dan `name` dengan `accessible: false`,
+  supaya jalur seperti `Keuangan/Tagihan` tetap cocok;
+- `personal`: Folder Saya, hanya kalau job-nya berjalan di sana.
 
 `?folderId=` untuk antrean dan ember (poin 4, opsional) belum dibuat.
 

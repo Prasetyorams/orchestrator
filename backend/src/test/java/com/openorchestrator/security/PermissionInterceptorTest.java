@@ -222,6 +222,9 @@ class PermissionInterceptorTest {
             if (!allowed) fail("Executor tidak bisa memanggil " + endpoint + " (" + rule + ")");
         }
 
+        // Activity yang menyebut folder mencari id-nya di daftar folder.
+        assertEquals(PermissionInterceptor.FOLDER_LIST, ruleFor("GET /api/folders"));
+
         PermissionRule claim = ruleFor("GET /api/jobs/next");
         assertTrue(claim.anyOfPermissions().stream()
                 .noneMatch(permission -> PermissionCatalog.matches(PermissionService.EXECUTOR_PATTERNS, permission)));

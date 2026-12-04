@@ -22,8 +22,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import static com.openorchestrator.service.FolderAccessService.FOLDER_NOT_FOUND;
@@ -68,6 +71,8 @@ public class FolderService {
      * Yang ditugaskan hanya ke "Keuangan / Tagihan" melihat "Tagihan" di akar.
      */
     public FolderTreeResponse getTree(OpenOrchestratorPrincipal principal) {
+        if (principal.isExecutor()) return getJobTree(principal);
+
         List<Map<String, Object>> sharedFolders = folderRepository.findAllShared(principal.tenantId());
         FolderAccess access = folderAccessService.accessibleFolders(principal);
 
@@ -80,6 +85,59 @@ public class FolderService {
                 visibleFolders,
                 folderRepository.findPersonal(principal.tenantId(), principal.userId()).orElse(null),
                 permissionChecker.isAllowed(principal, Permissions.FOLDERS_CREATE));
+    }
+
+    /**
+     * Folder yang boleh dipakai activity sebuah job: folder robotnya dan folder job itu sendiri.
+     *
+     * <p>Robot mencocokkan jalur yang ditulis perancang workflow ("Keuangan/Tagihan").
+     * Karena itu leluhur yang tidak boleh dibuka tetap dikirim di sini — namanya
+     * saja, dengan {@code accessible=false} — supaya jalurnya tidak terpotong.
+     */
+    private FolderTreeResponse getJobTree(OpenOrchestratorPrincipal executor) {
+        FolderAccess access = folderAccessService.accessibleFolders(executor);
+
+        Map<String, Map<String, Object>> foldersById = new LinkedHashMap<>();
+        for (Map<String, Object> folder : folderRepository.findAllShared(executor.tenantId())) {
+            foldersById.put(idOf(folder), folder);
+        }
+
+        Set<String> neededIds = new HashSet<>();
+        for (Map<String, Object> folder : foldersById.values()) {
+            if (!access.allows(Uuids.parseOrNull(idOf(folder)))) continue;
+
+            // Berhenti di folder yang sudah tercatat: leluhurnya juga sudah.
+            Map<String, Object> current = folder;
+            while (current != null && neededIds.add(idOf(current))) {
+                current = foldersById.get((String) current.get(PARENT_ID_COLUMN));
+            }
+        }
+
+        List<Map<String, Object>> folders = new ArrayList<>();
+        for (Map<String, Object> folder : foldersById.values()) {
+            if (!neededIds.contains(idOf(folder))) continue;
+
+            boolean accessible = access.allows(Uuids.parseOrNull(idOf(folder)));
+            Map<String, Object> row = accessible ? folder : new LinkedHashMap<>();
+            if (!accessible) {
+                for (String column : List.of(ID_COLUMN, PARENT_ID_COLUMN, NAME_COLUMN)) row.put(column, folder.get(column));
+            }
+            row.put(ACCESSIBLE_FLAG, accessible);
+            folders.add(row);
+        }
+
+        return new FolderTreeResponse(folders, findPersonalJobFolder(executor), false);
+    }
+
+    /** Folder Saya tempat job ini berjalan, atau null kalau job-nya di folder bersama. */
+    private Map<String, Object> findPersonalJobFolder(OpenOrchestratorPrincipal executor) {
+        if (executor.folderId() == null) return null;
+
+        Map<String, Object> folder = folderRepository.findById(executor.tenantId(), executor.folderId()).orElse(null);
+        if (folder == null || folder.get(OWNER_ID_COLUMN) == null) return null;
+
+        folder.remove(OWNER_ID_COLUMN);
+        return folder;
     }
 
     /** Halaman pengelolaan; bagi pengelola folder termasuk folder pribadi setiap orang. */

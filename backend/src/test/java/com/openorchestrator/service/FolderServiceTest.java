@@ -5,6 +5,7 @@ import com.openorchestrator.dto.request.AssignRobotRequest;
 import com.openorchestrator.dto.request.AssignUserRequest;
 import com.openorchestrator.dto.request.FolderRequest;
 import com.openorchestrator.dto.response.CreatedResponse;
+import com.openorchestrator.dto.response.FolderTreeResponse;
 import com.openorchestrator.repository.FolderRepository;
 import com.openorchestrator.repository.RobotRepository;
 import com.openorchestrator.repository.UserRepository;
@@ -26,6 +27,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -159,6 +161,43 @@ class FolderServiceTest {
 
         UUID usersOwnFolder = UUID.fromString((String) folderService.getOrCreatePersonalFolder(automationUser).get("id"));
         assertStatus(HttpStatus.NOT_FOUND, () -> access.resolveFolderFilter(assistant, usersOwnFolder.toString()));
+    }
+
+    @Test
+    @DisplayName("job melihat folder robotnya dengan jalur utuh; leluhur yang tertutup hanya namanya")
+    void jobSeesRobotFoldersWithFullPath() {
+        UUID robotId = UUID.randomUUID();
+        folders.robotAssignments.add(invoicesFolder + "/" + robotId);
+
+        FolderTreeResponse tree = folderService.getTree(
+                OpenOrchestratorPrincipal.executor(robotId, tenantId, "R1", UUID.randomUUID(), invoicesFolder));
+
+        assertEquals(Set.of(financeFolder.toString(), invoicesFolder.toString()),
+                tree.folders().stream().map(folder -> (String) folder.get("id")).collect(Collectors.toSet()));
+
+        Map<String, Object> finance = rowOf(tree, financeFolder);
+        assertEquals(false, finance.get("accessible"));
+        assertEquals("Keuangan", finance.get("name"));
+        assertFalse(finance.containsKey("description"));
+
+        Map<String, Object> invoices = rowOf(tree, invoicesFolder);
+        assertEquals(true, invoices.get("accessible"));
+        assertEquals(financeFolder.toString(), invoices.get("parentId"));
+
+        assertNull(tree.personal());
+        assertFalse(tree.canManage());
+    }
+
+    @Test
+    @DisplayName("job di Folder Saya melihat Folder Saya itu, tanpa id pemiliknya")
+    void jobInPersonalFolderSeesIt() {
+        UUID ownFolder = UUID.fromString((String) folderService.getOrCreatePersonalFolder(automationUser).get("id"));
+
+        Map<String, Object> personal = folderService.getTree(OpenOrchestratorPrincipal.executor(UUID.randomUUID(),
+                tenantId, "R1", UUID.randomUUID(), ownFolder)).personal();
+
+        assertEquals(ownFolder.toString(), personal.get("id"));
+        assertFalse(personal.containsKey("ownerId"));
     }
 
     @Test
@@ -331,6 +370,11 @@ class FolderServiceTest {
         return folderService.getTree(principal).folders();
     }
 
+    private static Map<String, Object> rowOf(FolderTreeResponse tree, UUID folderId) {
+        return tree.folders().stream().filter(folder -> folderId.toString().equals(folder.get("id")))
+                .findFirst().orElseThrow();
+    }
+
     private static FolderRequest folderRequest(String name, String parentId) {
         Map<String, Object> body = new HashMap<>();
         body.put("name", name);
@@ -410,6 +454,12 @@ class FolderServiceTest {
                 if (assignment.endsWith("/" + userId)) folderIds.add(UUID.fromString(assignment.substring(0, 36)));
             }
             return folderIds;
+        }
+
+        @Override
+        public Set<UUID> findRobotFolderIds(UUID tenantId, UUID robotId) {
+            return robotAssignments.stream().filter(assignment -> assignment.endsWith("/" + robotId))
+                    .map(assignment -> UUID.fromString(assignment.substring(0, 36))).collect(Collectors.toSet());
         }
 
         @Override
