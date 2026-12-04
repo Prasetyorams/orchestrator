@@ -33,6 +33,22 @@ public class JobRepository {
     public static final String HELD_STATES = JobState.sqlList(JobState.HELD);
 
     /**
+     * Job itu menjalankan proses background (V31), menurut versi paket yang
+     * disematkan prosesnya SEKARANG. Dipakai selama job masih menunggu; begitu
+     * diambil, {@code jobs.is_background} menyimpan cara ia benar-benar jalan.
+     *
+     * @param job nama atau alias tabel jobs di kueri itu — dari kode, bukan dari masukan
+     */
+    private static String runsBackgroundProcess(String job) {
+        return """
+                EXISTS (SELECT 1 FROM processes bp
+                          JOIN packages bk ON bk.tenant_id = bp.tenant_id AND bk.name = bp.package_name
+                                          AND bk.version = bp.package_version
+                         WHERE bp.tenant_id = %1$s.tenant_id AND bp.folder_id = %1$s.folder_id
+                           AND bp.name = %1$s.process_name AND bk.is_background)""".formatted(job);
+    }
+
+    /**
      * Sasaran, runtime, dan keadaan jeda/matikan — yang menentukan aksi apa
      * yang boleh di menu baris job. {@code paused} hanya benar selama job
      * masih RUNNING: jejak jeda job yang sudah selesai tidak berarti apa-apa.
@@ -42,8 +58,9 @@ public class JobRepository {
             pause_requested, pause_source, paused_seconds,
             (state = 'RUNNING' AND paused_at IS NOT NULL) AS paused,
             (SELECT count(*) FROM job_attachments a
-              WHERE a.tenant_id = jobs.tenant_id AND a.job_id = jobs.id) AS attachment_count
-            """;
+              WHERE a.tenant_id = jobs.tenant_id AND a.job_id = jobs.id) AS attachment_count,
+            CASE WHEN state = 'PENDING' THEN %s ELSE is_background END AS is_background
+            """.formatted(runsBackgroundProcess("jobs"));
 
     private static final String LIST_COLUMNS = """
             id, process_name, robot_name, machine_name, state, source, priority,
@@ -299,34 +316,40 @@ public class JobRepository {
      * sesi Windows dan menyalakan Executor, dan lease-nya menjaga job yang
      * agentnya hilang di tengah penyiapan.
      *
-     * <p>Hanya job yang tipe runtime-nya masih punya tempat kosong di mesin ini
-     * ({@code freeRuntimeTypes}, dihitung pemanggil); job tanpa tipe mendapat
-     * yang pertama dari daftar itu.
-     *
-     * @param freeRuntimeTypes tipe runtime mesin yang belum penuh, urutan katalog; tidak boleh kosong
+     * <p>Hanya job yang punya tempat di mesin ini ({@code room}, dihitung pemanggil).
+     * Job yang memakai layar dan tidak menyebut tipe runtime mendapat tipe kosong
+     * yang pertama; job background tidak memakai runtime, jadi tidak diberi tipe.
      */
     public Optional<Map<String, Object>> claimNextForAgent(UUID tenantId, UUID robotId, String robotName,
                                                            UUID machineId, String machineName, int leaseSeconds,
-                                                           long avoidSeconds, List<String> freeRuntimeTypes) {
-        List<Object> args = new ArrayList<>(List.of(robotName, robotId, machineName, machineId,
-                freeRuntimeTypes.getFirst(), leaseSeconds, tenantId, robotId, robotName, robotId, avoidSeconds, robotId,
+                                                           long avoidSeconds, ClaimRoom room) {
+        List<Object> args = new ArrayList<>(List.of(tenantId, robotId, robotName, robotId, avoidSeconds, robotId,
                 machineName, machineId));
-        args.addAll(freeRuntimeTypes);
+        List<String> kinds = new ArrayList<>();
+
+        if (!room.foregroundTypes().isEmpty()) {
+            kinds.add("(NOT kind.is_background AND (j.runtime_type IS NULL OR j.runtime_type IN (%s)))"
+                    .formatted(Database.placeholders(room.foregroundTypes().size())));
+            args.addAll(room.foregroundTypes());
+        }
+
+        if (!room.backgroundTypes().isEmpty()) {
+            kinds.add("(kind.is_background AND (j.runtime_type IS NULL OR j.runtime_type IN (%s)))"
+                    .formatted(Database.placeholders(room.backgroundTypes().size())));
+            args.addAll(room.backgroundTypes());
+        }
+
+        if (kinds.isEmpty()) return Optional.empty();
+
+        args.addAll(List.of(robotName, robotId, machineName, machineId));
+        args.add(room.foregroundTypes().stream().findFirst().orElse(null));
+        args.add(leaseSeconds);
 
         return database.queryRows("""
-                UPDATE jobs
-                   SET state = 'ASSIGNED',
-                       robot_name = ?,
-                       robot_id = ?,
-                       machine_name = ?,
-                       machine_id = ?,
-                       runtime_type = COALESCE(runtime_type, ?),
-                       contract_version = 2,
-                       started_at = now(),
-                       lease_expires_at = now() + make_interval(secs => ?),
-                       info = 'Diambil Robot Agent; menyiapkan sesi.'
-                 WHERE id = (
-                       SELECT j.id FROM jobs j
+                WITH picked AS MATERIALIZED (
+                       SELECT j.id, kind.is_background
+                         FROM jobs j
+                        CROSS JOIN LATERAL (SELECT %s AS is_background) kind
                         WHERE j.tenant_id = ?
                           AND j.state = 'PENDING'
                           -- Job aplikasi eksternal (V27): hanya robot bertipe Unattended.
@@ -341,7 +364,7 @@ public class JobRepository {
                                    AND EXISTS (SELECT 1 FROM jobs x WHERE x.id = j.retry_of AND x.robot_id = ?))
                           AND (j.target_machine_name IS NULL OR j.target_machine_name = ?)
                           AND %s
-                          AND (j.runtime_type IS NULL OR j.runtime_type IN (%s))
+                          AND (%s)
                         ORDER BY CASE j.priority
                                    WHEN 'High' THEN 0
                                    WHEN 'Normal' THEN 1
@@ -349,16 +372,44 @@ public class JobRepository {
                                  END,
                                  j.created_at
                         LIMIT 1
-                        FOR UPDATE SKIP LOCKED)
-             RETURNING id, process_name, folder_id, input_json, attempt, priority, lease_expires_at, runtime_type,
-                       session_policy, source, trigger_id, queue_name
-                """.formatted(machineServesFolder("?"), Database.placeholders(freeRuntimeTypes.size())),
+                        FOR UPDATE OF j SKIP LOCKED)
+                UPDATE jobs
+                   SET state = 'ASSIGNED',
+                       robot_name = ?,
+                       robot_id = ?,
+                       machine_name = ?,
+                       machine_id = ?,
+                       runtime_type = CASE WHEN picked.is_background THEN jobs.runtime_type
+                                           ELSE COALESCE(jobs.runtime_type, ?) END,
+                       is_background = picked.is_background,
+                       contract_version = 2,
+                       started_at = now(),
+                       lease_expires_at = now() + make_interval(secs => ?),
+                       info = 'Diambil Robot Agent; menyiapkan sesi.'
+                  FROM picked
+                 WHERE jobs.id = picked.id
+             RETURNING jobs.id, process_name, folder_id, input_json, attempt, priority, lease_expires_at, runtime_type,
+                       session_policy, source, trigger_id, queue_name, jobs.is_background
+                """.formatted(room.separatesKinds() ? runsBackgroundProcess("j") : "FALSE",
+                        machineServesFolder("?"), String.join(" OR ", kinds)),
                 args.toArray())
                 .stream().findFirst();
     }
 
     /**
-     * Job Robot Agent yang sedang dipegang di mesin ini, per tipe runtime.
+     * Tempat kosong untuk satu robot di mesinnya.
+     *
+     * @param separatesKinds  Robot Agent-nya mengenal job background (V31); kalau tidak, semua job
+     *                        dianggap memakai layar
+     * @param foregroundTypes tipe runtime yang masih kosong untuk job yang memakai layar, urutan
+     *                        katalog; kosong = jangan beri job seperti itu
+     * @param backgroundTypes tipe runtime yang boleh disebut job background; kosong = jangan beri
+     */
+    public record ClaimRoom(boolean separatesKinds, List<String> foregroundTypes, List<String> backgroundTypes) {
+    }
+
+    /**
+     * Job Robot Agent yang sedang memakai layar di mesin ini, per tipe runtime.
      * Job yang diambil sebelum tipe runtime ada dihitung sebagai Production —
      * tipe yang diberikan migrasi V9 kepada setiap mesin lama.
      */
@@ -368,7 +419,7 @@ public class JobRepository {
         for (Map<String, Object> row : database.queryRows("""
                 SELECT COALESCE(runtime_type, ?) AS runtime_type, count(*) AS held
                   FROM jobs
-                 WHERE machine_id = ? AND contract_version = 2 AND state IN %s
+                 WHERE machine_id = ? AND contract_version = 2 AND NOT is_background AND state IN %s
                  GROUP BY 1
                 """.formatted(HELD_STATES), RuntimeTypes.PRODUCTION, machineId)) {
             counts.put((String) row.get("runtimeType"), ((Number) row.get("held")).longValue());
@@ -406,16 +457,20 @@ public class JobRepository {
                 """, packageName, packageVersion, sha256, timeoutSeconds, stopGraceSeconds, jobId);
     }
 
-    /** Job robot di mesin ini yang sedang dipegang — untuk batas slot mesin. */
-    public long countHeldOnMachine(UUID machineId) {
-        return database.count("SELECT count(*) FROM jobs WHERE machine_id = ? AND contract_version = 2 AND state IN "
-                + HELD_STATES, machineId);
+    /** Job yang sedang dipegang di mesin ini — untuk batas slot (layar) atau batas job background. */
+    public long countHeldOnMachine(UUID machineId, boolean background) {
+        return database.count("""
+                SELECT count(*) FROM jobs
+                 WHERE machine_id = ? AND contract_version = 2 AND is_background = ? AND state IN %s
+                """.formatted(HELD_STATES), machineId, background);
     }
 
-    /** Satu robot = satu akun Windows = satu job pada satu waktu. */
-    public boolean robotHoldsJob(UUID robotId) {
-        return database.exists("SELECT count(*) FROM jobs WHERE robot_id = ? AND contract_version = 2 AND state IN "
-                + HELD_STATES, robotId);
+    /** Satu robot = satu akun Windows = satu job yang memakai layar pada satu waktu. */
+    public boolean robotHoldsForegroundJob(UUID robotId) {
+        return database.exists("""
+                SELECT count(*) FROM jobs
+                 WHERE robot_id = ? AND contract_version = 2 AND NOT is_background AND state IN %s
+                """.formatted(HELD_STATES), robotId);
     }
 
     /**

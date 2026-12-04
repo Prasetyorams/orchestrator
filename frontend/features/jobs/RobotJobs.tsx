@@ -25,6 +25,11 @@ export function RobotJobs({ robot }: { robot: Robot }) {
       <span className="flex items-center gap-2">
         <span className="max-w-40 truncate">{robot.currentJobProcess}</span>
         {robot.currentJobState ? <Badge value={robot.currentJobState} /> : null}
+        {robot.activeJobs && robot.activeJobs > 1 ? (
+          <span className="text-xs tabular-nums text-muted" title={t("{0} job sedang berjalan di robot ini", robot.activeJobs)}>
+            +{robot.activeJobs - 1}
+          </span>
+        ) : null}
       </span>
     );
   }

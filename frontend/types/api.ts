@@ -61,6 +61,8 @@ export type Job = {
   attachmentCount?: number;
   /** Tipe runtime yang diminta — atau yang dipakai, sesudah diambil robot. */
   runtimeType?: string | null;
+  /** Proses background (V31): tidak memakai layar, jalan di samping job lain robot itu. */
+  isBackground?: boolean;
   /** Robot dan mesin yang DIMINTA saat job dibuat; robotName/machineName adalah yang menjalankannya. */
   targetRobotName?: string | null;
   targetMachineName?: string | null;
@@ -180,6 +182,8 @@ export type Robot = {
   currentJobId?: string | null;
   currentJobProcess?: string | null;
   currentJobState?: JobState | null;
+  /** Semua job Robot Agent yang sedang berjalan; bisa lebih dari satu dengan proses background (V31). */
+  activeJobs?: number;
   /** Resolusi sesi unattended (V13); 0 = bawaan agent (1024x768). */
   resolutionWidth?: number;
   resolutionHeight?: number;
@@ -221,6 +225,11 @@ export type Machine = {
   agentOnline?: boolean;
   unattendedRobotCount?: number;
   activeJobs?: number;
+  /** Job background (V31) punya batas sendiri, di luar slot. */
+  activeBackgroundJobs?: number;
+  maxBackgroundJobs?: number;
+  /** Batas menurut Robot Agent-nya; null = agent itu belum mengenal job background. */
+  agentMaxBackgroundJobs?: number | null;
   /** Tipe runtime → jumlah. Jumlahnya adalah slot mesin: job yang boleh berjalan bersamaan. */
   runtimes?: Record<string, number>;
   state?: MachineState;
@@ -259,6 +268,8 @@ export type Process = {
   packageName: string | null;
   packageVersion: string | null;
   environment: string | null;
+  /** Versi paketnya proses background (V31). */
+  isBackground?: boolean;
   description: string | null;
   jobCount: number;
   lastRunAt: string | null;

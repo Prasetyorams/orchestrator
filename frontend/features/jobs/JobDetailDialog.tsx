@@ -47,7 +47,7 @@ export function DetailDialog({ job: jobSummary, onClose }: { job: Job | null; on
       <dl className="mb-4 grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
         <DetailField fallback="-" label={t("Robot|satu")} value={job.robotName} />
         <DetailField fallback="-" label={t("Mesin|satu")} value={job.machineName} />
-        <DetailField fallback="-" label={t("Tipe runtime")} value={job.runtimeType ? t(job.runtimeType) : null} />
+        <DetailField fallback="-" label={t("Tipe runtime")} value={job.isBackground ? "Background" : job.runtimeType ? t(job.runtimeType) : null} />
         <DetailField fallback="-" label={t("Akun yang diminta")} value={job.targetRobotName ?? t("Mana pun")} />
         <DetailField fallback="-" label={t("Mesin yang diminta")} value={job.targetMachineName ?? t("Mana pun")} />
         <DetailField fallback="-" label={t("Prioritas")} value={t(getPriorityLabel(job.priority))} />

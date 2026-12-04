@@ -227,7 +227,13 @@ export const OpenOrchestratorApi = {
   deleteMachine: (name: string) => del<{ ok: boolean }>(`/api/machines/${encodeSegment(name)}`),
   updateMachine: (
     name: string,
-    body: { description?: string; leaseSeconds?: number; runtimes?: Record<string, number>; state?: MachineState },
+    body: {
+      description?: string;
+      leaseSeconds?: number;
+      runtimes?: Record<string, number>;
+      maxBackgroundJobs?: number;
+      state?: MachineState;
+    },
   ) =>
     put<{ ok: boolean }>(`/api/machines/${encodeSegment(name)}`, body),
   /** Kuncinya hanya terlihat SEKALI di jawaban ini. */

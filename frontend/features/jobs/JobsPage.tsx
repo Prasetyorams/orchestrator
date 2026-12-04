@@ -10,7 +10,7 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { DataTable } from "@/components/ui/DataTable";
 import { inputClass } from "@/components/ui/Dialog";
 import { useNotify } from "@/components/ui/Notifications";
-import { Button, Card, ErrorNotice, getStateLabel } from "@/components/ui/primitives";
+import { Badge, Button, Card, ErrorNotice, getStateLabel } from "@/components/ui/primitives";
 import { RUNNING_STATES } from "@/constants/api";
 import { DetailDialog, RecordingDialog } from "@/features/jobs/JobDetailDialog";
 import { getPriorityLabel, PriorityIcon } from "@/features/jobs/jobLabels";
@@ -321,8 +321,13 @@ function JobsContent({ folder }: { folder: FolderNode }) {
             },
             {
               title: "Runtime",
-              cells: (j) => <span className="text-muted">{j.runtimeType ? t(j.runtimeType) : "-"}</span>,
-              sortValue: (j) => j.runtimeType,
+              cells: (j) =>
+                j.isBackground ? (
+                  <Badge value="BACKGROUND" label="Background" />
+                ) : (
+                  <span className="text-muted">{j.runtimeType ? t(j.runtimeType) : "-"}</span>
+                ),
+              sortValue: (j) => (j.isBackground ? "Background" : j.runtimeType),
             },
             {
               title: "Keadaan",

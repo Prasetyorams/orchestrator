@@ -19,7 +19,8 @@ import java.util.UUID;
  * yang belum dikenal.
  */
 public record AgentHeartbeatRequest(String agentVersion, Double cpuPercent, Double memoryUsedMb, Double memoryTotalMb,
-                                    Integer maxInteractiveSessions, List<RobotReport> robots) {
+                                    Integer maxInteractiveSessions, Integer maxBackgroundJobs,
+                                    List<RobotReport> robots) {
 
     /**
      * Keadaan satu robot.
@@ -121,6 +122,7 @@ public record AgentHeartbeatRequest(String agentVersion, Double cpuPercent, Doub
                 RequestBodies.optionalDecimal(machine, "memoryUsedMb"),
                 RequestBodies.optionalDecimal(machine, "memoryTotalMb"),
                 RequestBodies.optionalInteger(body, "maxInteractiveSessions"),
+                RequestBodies.optionalInteger(body, "maxBackgroundJobs"),
                 robots);
     }
 

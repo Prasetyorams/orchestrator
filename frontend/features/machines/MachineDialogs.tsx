@@ -84,6 +84,7 @@ export function EditMachineDialog({
   const { t } = useT();
   const [description, setDescription] = useState(machine.description ?? "");
   const [runtime, setRuntime] = useState(initialForm(machine));
+  const [backgroundJobs, setBackgroundJobs] = useState(String(machine.maxBackgroundJobs ?? 8));
   const [lease, setLease] = useState(String(machine.leaseSeconds ?? 180));
   const [state, setState] = useState<MachineState>(machine.state ?? "Active");
   const [error, setError] = useState("");
@@ -93,6 +94,7 @@ export function EditMachineDialog({
       OpenOrchestratorApi.updateMachine(machine.name, {
         description: description,
         runtimes: parseRuntimeInputs(runtime) ?? undefined,
+        maxBackgroundJobs: Number(backgroundJobs),
         leaseSeconds: Number(lease),
         state: state,
       }),
@@ -141,6 +143,19 @@ export function EditMachineDialog({
         </select>
       </LabeledInput>
       <RuntimeInputs value={runtime} onChange={setRuntime} />
+      <LabeledInput
+        label={t("Job background")}
+        hint={t("Berapa job proses background yang boleh berjalan bersamaan di mesin ini, di luar runtime di atas. Proses background tidak memakai layar.")}
+      >
+        <input
+          type="number"
+          min={1}
+          max={64}
+          value={backgroundJobs}
+          onChange={(e) => setBackgroundJobs(e.target.value)}
+          className={cn(inputClass, "w-40")}
+        />
+      </LabeledInput>
       <LabeledInput label={t("Lease penyiapan (detik)")} hint={t("Batas waktu menyiapkan sesi Windows tanpa kabar dari agent.")}>
         <input
           type="number"

@@ -40,8 +40,11 @@ public class MachineRepository {
                          WHERE r.tenant_id = m.tenant_id AND r.machine_name = m.name) AS robot_count,
                        (SELECT count(*) FROM robots r WHERE r.machine_id = m.id) AS unattended_robot_count,
                        (SELECT count(*) FROM jobs j WHERE j.machine_id = m.id AND j.contract_version = 2
-                           AND j.state IN %s) AS active_jobs,
-                       m.state, %s AS status,
+                           AND NOT j.is_background AND j.state IN %1$s) AS active_jobs,
+                       (SELECT count(*) FROM jobs j WHERE j.machine_id = m.id AND j.contract_version = 2
+                           AND j.is_background AND j.state IN %1$s) AS active_background_jobs,
+                       m.max_background_jobs, m.agent_max_background_jobs,
+                       m.state, %2$s AS status,
                        (SELECT array_agg(f.name ORDER BY lower(f.name))
                           FROM folder_machines fm JOIN folders f ON f.id = fm.folder_id
                          WHERE fm.machine_id = m.id AND f.owner_id IS NULL) AS folders
@@ -95,19 +98,21 @@ public class MachineRepository {
      * agent mengambil yang baru. Jumlah slot tidak diubah di sini — slot
      * adalah jumlah runtime, lihat {@link #replaceRuntimes}.
      *
-     * @param state Active, Maintenance, atau Disabled ({@link MachineStates}); null tidak diubah
+     * @param state             Active, Maintenance, atau Disabled ({@link MachineStates}); null tidak diubah
+     * @param maxBackgroundJobs job background bersamaan (V31); null tidak diubah
      */
     public int updateSettings(UUID tenantId, String name, String type, String description, Integer leaseSeconds,
-                              String state) {
+                              String state, Integer maxBackgroundJobs) {
         return database.update("""
                 UPDATE machines
                    SET type = COALESCE(?, type),
                        description = COALESCE(?, description),
                        lease_seconds = COALESCE(?, lease_seconds),
                        state = COALESCE(?, state),
+                       max_background_jobs = COALESCE(?, max_background_jobs),
                        settings_version = settings_version + 1
                  WHERE tenant_id = ? AND name = ?
-                """, type, description, leaseSeconds, state, tenantId, name);
+                """, type, description, leaseSeconds, state, maxBackgroundJobs, tenantId, name);
     }
 
     // -----------------------------------------------------------------
@@ -192,7 +197,7 @@ public class MachineRepository {
     public Optional<Map<String, Object>> findByKeyHash(String keyHash) {
         return database.queryRow("""
                 SELECT id, tenant_id, name, slots, lease_seconds, settings_version, max_interactive_sessions,
-                       agent_host_name
+                       max_background_jobs, agent_host_name
                   FROM machines WHERE key_hash = ?
                 """, keyHash);
     }
@@ -208,32 +213,41 @@ public class MachineRepository {
     /** Dikunci: klaim job memeriksa slot mesin, dan dua klaim bersamaan tidak boleh sama-sama lolos. */
     public Optional<Map<String, Object>> lockById(UUID machineId) {
         return database.queryRow("""
-                SELECT id, tenant_id, name, slots, lease_seconds, max_interactive_sessions
+                SELECT id, tenant_id, name, slots, lease_seconds, max_interactive_sessions,
+                       max_background_jobs, agent_max_background_jobs
                   FROM machines WHERE id = ? FOR UPDATE
                 """, machineId);
     }
 
+    /**
+     * @param maxBackgroundJobs ditulis apa adanya, juga saat null: agent yang diganti versi lama
+     *                          tidak boleh terus dianggap mengenal job background
+     */
     public void recordAgentLogin(UUID machineId, String agentVersion, String os, String hostName,
-                                 Integer maxInteractiveSessions) {
+                                 Integer maxInteractiveSessions, Integer maxBackgroundJobs) {
         database.update("""
                 UPDATE machines
                    SET agent_version = ?, agent_os = COALESCE(?, agent_os), agent_host_name = COALESCE(?, agent_host_name),
                        max_interactive_sessions = COALESCE(?, max_interactive_sessions),
+                       agent_max_background_jobs = ?,
                        last_agent_login_at = now()
                  WHERE id = ?
-                """, agentVersion, os, hostName, maxInteractiveSessions, machineId);
+                """, agentVersion, os, hostName, maxInteractiveSessions, maxBackgroundJobs, machineId);
     }
 
     public void recordAgentHeartbeat(UUID machineId, String agentVersion, Double cpuPercent, Double memoryUsedMb,
-                                     Double memoryTotalMb, Integer maxInteractiveSessions) {
+                                     Double memoryTotalMb, Integer maxInteractiveSessions,
+                                     Integer maxBackgroundJobs) {
         database.update("""
                 UPDATE machines
                    SET agent_version = COALESCE(?, agent_version),
                        agent_cpu_percent = ?, agent_memory_used_mb = ?, agent_memory_total_mb = ?,
                        max_interactive_sessions = COALESCE(?, max_interactive_sessions),
+                       agent_max_background_jobs = COALESCE(?, agent_max_background_jobs),
                        last_agent_heartbeat_at = now()
                  WHERE id = ?
-                """, agentVersion, cpuPercent, memoryUsedMb, memoryTotalMb, maxInteractiveSessions, machineId);
+                """, agentVersion, cpuPercent, memoryUsedMb, memoryTotalMb, maxInteractiveSessions, maxBackgroundJobs,
+                machineId);
     }
 
     /** Hash kunci yang terpasang sekarang, untuk mencocokkan token agent. */

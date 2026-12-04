@@ -170,6 +170,7 @@ public class PackageService {
                 inspected.content(), sha256, PackageSource.MANUAL_UPLOAD, fileName, Hashes.sha256Hex(original));
         packageRepository.setDependencies(tenantId, name, version, Dependencies.toJson(inspected.dependencyVersions()),
                 Dependencies.listToJson(inspected.declaredLibraries()));
+        packageRepository.setBackground(tenantId, name, version, inspected.background());
 
         String processChange = linkUploadedVersion(tenantId, name, version, inspected.description());
 
@@ -264,11 +265,13 @@ public class PackageService {
         insertPackage(tenantId, request.name(), request.version(), request.description(), request.entryPoint(),
                 publisher, content, sha256, PackageSource.STUDIO, sourceFileName, sourceFileName == null ? null : sha256);
 
-        // Dependensi project.json dibaca sekali di sini (V20): saat robot mengambil
-        // job-nya, library yang dibutuhkan dicari tanpa membuka paketnya lagi.
-        PackageInspector.ProjectDependencies dependencies = PackageInspector.projectDependencies(content);
+        // project.json dibaca sekali di sini (V20): saat robot mengambil job-nya,
+        // library yang dibutuhkan dicari tanpa membuka paketnya lagi.
+        PackageInspector.ProjectInfo project = PackageInspector.projectInfo(content);
         packageRepository.setDependencies(tenantId, request.name(), request.version(),
-                Dependencies.toJson(dependencies.dependencies()), Dependencies.listToJson(dependencies.libraries()));
+                Dependencies.toJson(project.dependencies().dependencies()),
+                Dependencies.listToJson(project.dependencies().libraries()));
+        packageRepository.setBackground(tenantId, request.name(), request.version(), project.background());
 
         // Menerbitkan paket hampir selalu berarti ingin proses dengan nama yang
         // sama tersedia untuk dijalankan. Membuatnya di sini menghemat satu

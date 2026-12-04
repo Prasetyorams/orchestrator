@@ -39,7 +39,7 @@ public class PackageRepository {
 
         return database.queryRows("""
                 SELECT id, name, version, description, entry_point, published_by, published_at, size_bytes, sha256,
-                       source, source_file_name, source_file_sha256
+                       source, source_file_name, source_file_sha256, is_background
                   FROM packages
                  WHERE tenant_id = ?%s
                  ORDER BY name, published_at DESC
@@ -106,6 +106,12 @@ public class PackageRepository {
         database.update("""
                 UPDATE packages SET dependencies = ?, libraries = ? WHERE tenant_id = ? AND name = ? AND version = ?
                 """, dependenciesJson, librariesJson, tenantId, name, version);
+    }
+
+    /** Proses background (V31): job-nya tidak butuh layar dan boleh berjalan paralel. */
+    public void setBackground(UUID tenantId, String name, String version, boolean background) {
+        database.update("UPDATE packages SET is_background = ? WHERE tenant_id = ? AND name = ? AND version = ?",
+                background, tenantId, name, version);
     }
 
     /** Versi paket yang sedang disematkan proses mana pun, sekali per versi. */

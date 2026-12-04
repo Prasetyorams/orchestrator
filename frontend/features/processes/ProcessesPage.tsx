@@ -124,7 +124,16 @@ function ProcessesContent({ folder }: { folder: FolderNode }) {
                 : "Belum ada proses di folder ini. Terbitkan dari Studio — proses baru masuk ke folder Shared — atau tambahkan dari paket yang sudah ada."
           }
           columns={[
-            { title: "Nama", cells: (p) => <span className="font-medium">{p.name}</span>, sortValue: (p) => p.name },
+            {
+              title: "Nama",
+              cells: (p) => (
+                <span className="inline-flex items-center gap-2 font-medium">
+                  {p.name}
+                  {p.isBackground ? <Badge value="BACKGROUND" label="Background" /> : null}
+                </span>
+              ),
+              sortValue: (p) => p.name,
+            },
             {
               title: "Paket|satu",
               cells: (p) =>

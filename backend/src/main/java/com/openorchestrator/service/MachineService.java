@@ -74,7 +74,7 @@ public class MachineService {
                         + "'. Pilih Active, Maintenance, atau Disabled."));
 
         if (machineRepository.updateSettings(tenantId, name, request.type(), request.description(),
-                request.leaseSeconds(), state) == 0) {
+                request.leaseSeconds(), state, request.maxBackgroundJobs()) == 0) {
             throw machineNotFound(name);
         }
 

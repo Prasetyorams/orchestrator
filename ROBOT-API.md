@@ -340,14 +340,14 @@ Mengubah robot atau mesin menaikkan `settingsVersion` mesin lama dan mesin baru.
 
 ```json
 { "machineKey": "oo_mk_…", "machineName": "VM-ROBOT-01", "agentVersion": "1.0.0",
-  "os": "Windows 11 Pro 25H2", "maxInteractiveSessions": 1 }
+  "os": "Windows 11 Pro 25H2", "maxInteractiveSessions": 1, "maxBackgroundJobs": 8 }
 ```
 
 → `200` (`Cache-Control: no-store`)
 ```json
 {
   "token": "eyJ…", "expiresAt": "…",
-  "machine": { "id": "…", "name": "VM-ROBOT-01", "slots": 1, "leaseSeconds": 180 },
+  "machine": { "id": "…", "name": "VM-ROBOT-01", "slots": 1, "maxBackgroundJobs": 8, "leaseSeconds": 180 },
   "robots": [ { "id": "…", "name": "Robot_A", "windowsUsername": ".\\robot",
                 "sessionPolicy": "Logoff", "windowsPasswordLocal": false,
                 "resolutionWidth": 1920, "resolutionHeight": 1080, "resolutionDepth": 32 } ],
@@ -452,11 +452,14 @@ baru.
 
 ### `POST /api/agent/jobs/claim` — `{ "robotId": "…" }`
 
+Sejak V31 boleh ditambah `acceptForeground` dan `acceptBackground` (bawaan `true`); lihat
+"Proses background" di Bagian 4.
+
 → `204` kalau tidak ada job, atau `200`:
 ```json
 { "job": {
     "id": "…", "attempt": 1, "processName": "Tagihan", "folderId": "…", "priority": "Normal",
-    "runtimeType": "Production",
+    "runtimeType": "Production", "isBackground": false,
     "package": { "name": "Tagihan", "version": "1.0.3", "sha256": "9f2c…", "sizeBytes": 48213,
                  "url": "/api/packages/Tagihan/1.0.3/content" },
     "entryPoint": "Main.xaml", "inputJson": "{\"bulan\":\"09\"}",
@@ -467,7 +470,7 @@ baru.
 `204` juga kalau: robot sedang memegang job lain (satu robot = satu akun Windows = satu job),
 `session.ready` terakhir `false`, `state` `Error`, robot ditandai **Perlu perhatian**
 (`LogonFailed`, sampai sandinya diganti), atau slot mesin penuh — per tipe runtime, lihat
-2.9. Alasannya terlihat di dasbor. `403 NotYourRobot` kalau robot bukan milik mesin ini.
+2.9. Job background (V31) hanya terkena `Error`, **Perlu perhatian**, dan batasnya sendiri. Alasannya terlihat di dasbor. `403 NotYourRobot` kalau robot bukan milik mesin ini.
 
 `runtimeType` (V9) = tipe runtime yang dipakai job ini di mesin ini; informasi saja, agent
 tidak perlu berbuat apa-apa dengannya.
@@ -1589,6 +1592,42 @@ dan tidak ada untuk mesin lain), `command` untuk Stop/Kill/Pause/Resume, `settin
 | key diganti → sambungan ditutup | ≤ ±2 dtk |
 
 **Belum** diuji dengan Robot Agent sungguhan, dan belum di jaringan bank.
+
+## Balasan untuk tim robot: proses background (PR #21, V31)
+
+Sudah dibuat dan **sudah di-deploy** (4 Des 2026). Penandanya `agent.backgroundProcesses` di `/api/health`; server yang belum
+menyebutnya masih memakai aturan lama. Field yang dikirim Studio `ca1cc89` dibaca apa adanya, jadi sisi
+robot **tidak perlu diubah**.
+
+| Jenis job | Boleh diambil kalau |
+|---|---|
+| Memakai layar | `acceptForeground` bukan `false`, `session.ready` bukan `false`, tidak ada automasi lokal, robot tidak memegang job layar lain, slot dan runtime mesin masih ada |
+| Background | `acceptBackground` bukan `false` dan batas job background mesin belum penuh |
+
+Robot berkeadaan `Error` atau **Perlu perhatian** tidak diberi job jenis apa pun.
+
+- **Batasnya per mesin**, dipakai bersama semua robot di mesin itu: yang terkecil antara setelan mesin di
+  dasbor (bawaan 8, 1–64) dan `maxBackgroundJobs` dari agent. Jawaban login membawa hasilnya di
+  `machine.maxBackgroundJobs`.
+- Job background tidak memakai slot maupun runtime, jadi `runtimeType`-nya bisa `null`. Kalau job itu meminta
+  satu tipe, mesinnya harus punya tipe itu, tetapi tidak harus kosong.
+- **Agent lama** (tidak mengirim `maxBackgroundJobs` saat login) tetap satu job per robot, dan semua job-nya
+  dianggap memakai layar. `machine.maxBackgroundJobs` berisi `0`.
+
+**Beda dari catatan Anda:**
+
+| Usulan | Yang dibuat |
+|---|---|
+| `requiresUserInteraction` dan `isBackground` di semua jawaban | hanya `isBackground`, di paket, proses, job, dan klaim; klien Anda membaca yang ini lebih dulu |
+| jenis disalin ke proses dan bisa diubah admin | ikut versi paket yang disematkan prosesnya. Mengganti versi mengganti jenisnya |
+| `is_background` diisi saat job dibuat | diisi saat job diambil, jadi versi paket yang benar-benar dijalankan yang menentukan |
+| `foregroundBusy` dan `runningBackgroundJobs` disimpan per robot | tidak disimpan; dasbor menghitungnya dari job yang sedang dipegang |
+
+**Yang perlu diketahui:** paket yang terbit sebelum V31 dianggap memakai layar. Terbitkan versi baru supaya
+setelan `requiresUserInteraction`-nya terbaca.
+
+Diuji dengan agent tiruan melawan PostgreSQL (37 pemeriksaan), termasuk skenario 1–5 di catatan Anda dan dua
+robot paralel di satu mesin. **Belum** diuji dengan Robot Agent sungguhan.
 
 ## Balasan untuk tim robot: aset per folder (issue #20, V30)
 

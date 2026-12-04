@@ -75,9 +75,11 @@ public class RobotRepository {
                 (SELECT j.process_name FROM jobs j WHERE j.robot_id = robots.id AND j.contract_version = 2
                     AND j.state IN %s ORDER BY j.started_at DESC LIMIT 1) AS current_job_process,
                 (SELECT j.state FROM jobs j WHERE j.robot_id = robots.id AND j.contract_version = 2
-                    AND j.state IN %s ORDER BY j.started_at DESC LIMIT 1) AS current_job_state
+                    AND j.state IN %s ORDER BY j.started_at DESC LIMIT 1) AS current_job_state,
+                (SELECT count(*) FROM jobs j WHERE j.robot_id = robots.id AND j.contract_version = 2
+                    AND j.state IN %s) AS active_jobs
                 """.formatted(statusColumn, JobRepository.HELD_STATES, JobRepository.HELD_STATES,
-                JobRepository.HELD_STATES);
+                JobRepository.HELD_STATES, JobRepository.HELD_STATES);
     }
 
     /**

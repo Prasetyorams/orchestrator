@@ -24,6 +24,11 @@ export function RuntimeSummary({ machine: m }: { machine: Machine }) {
       <span className="text-[11px] tabular-nums text-muted" title={t("Job Robot Agent berjalan / slot yang berlaku")}>
         {t("{0} dari {1} slot terpakai", m.activeJobs ?? 0, effectiveSlots(m))}
       </span>
+      {m.agentMaxBackgroundJobs != null ? (
+        <span className="text-[11px] tabular-nums text-muted" title={t("Job background berjalan / batas yang berlaku")}>
+          {t("{0} dari {1} job background", m.activeBackgroundJobs ?? 0, Math.min(m.maxBackgroundJobs ?? 8, m.agentMaxBackgroundJobs))}
+        </span>
+      ) : null}
     </span>
   );
 }

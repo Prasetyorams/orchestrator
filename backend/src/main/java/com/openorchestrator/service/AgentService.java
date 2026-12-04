@@ -6,6 +6,7 @@ import com.openorchestrator.common.SecretRedaction;
 import com.openorchestrator.common.Timestamps;
 import com.openorchestrator.common.Uuids;
 import com.openorchestrator.config.OpenOrchestratorProperties;
+import com.openorchestrator.dto.request.AgentClaimRequest;
 import com.openorchestrator.dto.request.AgentHeartbeatRequest;
 import com.openorchestrator.dto.request.AgentStateReport;
 import com.openorchestrator.dto.request.LogBatchRequest;
@@ -156,7 +157,8 @@ public class AgentService {
                 .orElseThrow(() -> ApiException.unauthorized("Mesin ini sudah dihapus.").withCode("MachineDeleted"));
 
         machineRepository.recordAgentHeartbeat(machineId, request.agentVersion(), request.cpuPercent(),
-                request.memoryUsedMb(), request.memoryTotalMb(), request.maxInteractiveSessions());
+                request.memoryUsedMb(), request.memoryTotalMb(), request.maxInteractiveSessions(),
+                request.maxBackgroundJobs());
 
         OpenOrchestratorProperties.Agent settings = properties.agent();
         int leaseSeconds = ((Number) machine.get("leaseSeconds")).intValue();
@@ -276,14 +278,13 @@ public class AgentService {
      * Ambil job berikutnya untuk satu robot.
      *
      * <p>Kosong — bukan galat — kalau robot atau mesinnya belum bisa menerima
-     * job: sesinya tidak siap, sedang memegang job lain, sedang menjalankan
-     * automasi lokal Open Assistant (V14), akun Windows-nya gagal login, atau
-     * slot mesin penuh. Alasan itu terlihat di dasbor lewat denyutnya, bukan
-     * lewat jawaban klaim yang diulang tiap beberapa detik.
+     * job ({@link #roomFor}) atau akun Windows-nya gagal login. Alasan itu
+     * terlihat di dasbor lewat denyutnya, bukan lewat jawaban klaim yang
+     * diulang tiap beberapa detik.
      */
     @Transactional
-    public Optional<Map<String, Object>> claim(OpenOrchestratorPrincipal agent, String robotIdText) {
-        UUID robotId = Uuids.parseOrNull(robotIdText);
+    public Optional<Map<String, Object>> claim(OpenOrchestratorPrincipal agent, AgentClaimRequest request) {
+        UUID robotId = Uuids.parseOrNull(request.robotId());
         if (robotId == null) throw ApiException.badRequest("robotId wajib diisi.");
 
         UUID machineId = agent.machineId();
@@ -296,21 +297,9 @@ public class AgentService {
         Map<String, Object> robot = robotRepository.lockForMachine(robotId, machineId)
                 .orElseThrow(() -> ApiException.forbidden("Robot ini bukan milik mesin ini.").withCode("NotYourRobot"));
 
-        if (robot.get("needsAttention") != null
-                || "Error".equalsIgnoreCase((String) robot.get("agentState"))
-                || Boolean.FALSE.equals(robot.get("sessionReady"))
-                || robot.get("busyLocalSince") != null
-                || jobRepository.robotHoldsJob(robotId)) {
+        if (robot.get("needsAttention") != null || "Error".equalsIgnoreCase((String) robot.get("agentState"))) {
             return Optional.empty();
         }
-
-        int slots = AgentAuthService.effectiveSlots(((Number) machine.get("slots")).intValue(),
-                (Integer) machine.get("maxInteractiveSessions"));
-
-        if (jobRepository.countHeldOnMachine(machineId) >= slots) return Optional.empty();
-
-        List<String> freeRuntimeTypes = freeRuntimeTypes(machineId);
-        if (freeRuntimeTypes.isEmpty()) return Optional.empty();
 
         UUID tenantId = agent.tenantId();
         String robotName = (String) robot.get("name");
@@ -319,7 +308,7 @@ public class AgentService {
 
         Optional<Map<String, Object>> claimed = jobRepository.claimNextForAgent(tenantId, robotId, robotName,
                 machineId, machineName, leaseSeconds, properties.agent().retryAvoidWindow().toSeconds(),
-                freeRuntimeTypes);
+                roomFor(request, robotId, robot, machineId, machine));
 
         if (claimed.isEmpty()) return Optional.empty();
 
@@ -380,6 +369,7 @@ public class AgentService {
         result.put("folderId", folderId == null ? null : folderId.toString());
         result.put("priority", job.get("priority"));
         result.put("runtimeType", job.get("runtimeType"));
+        result.put("isBackground", job.get("isBackground"));
         result.put("package", packageInfo);
         // Paket activity dari feed (V24) tidak ikut libraries[]: robot mengunduhnya
         // sendiri saat membaca dependensi project.json — sudah dicatat di atas.
@@ -401,6 +391,43 @@ public class AgentService {
         result.put("executorToken", executorToken);
 
         return Optional.of(result);
+    }
+
+    /**
+     * Job seperti apa yang punya tempat untuk robot ini sekarang.
+     *
+     * <p>Job yang memakai layar: satu per robot, selama sesinya siap, tidak ada
+     * automasi lokal Open Assistant (V14), dan slot mesinnya belum penuh.
+     *
+     * <p>Job background (V31) tidak menyentuh layar, jadi tidak satu pun dari itu
+     * berlaku; batasnya jumlah job background di mesin. Agent yang belum
+     * mengenalnya menjalankan semua job seperti job yang memakai layar.
+     */
+    private JobRepository.ClaimRoom roomFor(AgentClaimRequest request, UUID robotId, Map<String, Object> robot,
+                                            UUID machineId, Map<String, Object> machine) {
+        Integer agentBackgroundJobs = (Integer) machine.get("agentMaxBackgroundJobs");
+        List<String> foregroundTypes = List.of();
+        List<String> backgroundTypes = List.of();
+
+        int slots = AgentAuthService.effectiveSlots(((Number) machine.get("slots")).intValue(),
+                (Integer) machine.get("maxInteractiveSessions"));
+
+        if (request.acceptForeground()
+                && !Boolean.FALSE.equals(robot.get("sessionReady"))
+                && robot.get("busyLocalSince") == null
+                && !jobRepository.robotHoldsForegroundJob(robotId)
+                && jobRepository.countHeldOnMachine(machineId, false) < slots) {
+            foregroundTypes = freeRuntimeTypes(machineId);
+        }
+
+        int backgroundJobs = AgentAuthService.effectiveBackgroundJobs(
+                ((Number) machine.get("maxBackgroundJobs")).intValue(), agentBackgroundJobs);
+
+        if (request.acceptBackground() && jobRepository.countHeldOnMachine(machineId, true) < backgroundJobs) {
+            backgroundTypes = List.copyOf(machineRepository.findRuntimes(machineId).keySet());
+        }
+
+        return new JobRepository.ClaimRoom(agentBackgroundJobs != null, foregroundTypes, backgroundTypes);
     }
 
     /** Satu library di jawaban klaim; {@code id} adalah Id library (NuGet), seperti di .nuspec. */

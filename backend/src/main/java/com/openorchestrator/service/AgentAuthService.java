@@ -75,7 +75,7 @@ public class AgentAuthService {
         warnIfKeyMoved(tenantId, machineName, (String) machine.get("agentHostName"), request.machineName());
 
         machineRepository.recordAgentLogin(machineId, request.agentVersion(), request.os(), request.machineName(),
-                request.maxInteractiveSessions());
+                request.maxInteractiveSessions(), request.maxBackgroundJobs());
 
         var token = jwtService.issueAgentToken(machineId, tenantId, machineName, MachineKeys.keyIdOf(keyHash),
                 agent.tokenTtl());
@@ -89,6 +89,8 @@ public class AgentAuthService {
         machineInfo.put("id", machineId.toString());
         machineInfo.put("name", machineName);
         machineInfo.put("slots", effectiveSlots(((Number) machine.get("slots")).intValue(), maxSessions));
+        machineInfo.put("maxBackgroundJobs", effectiveBackgroundJobs(
+                ((Number) machine.get("maxBackgroundJobs")).intValue(), request.maxBackgroundJobs()));
         machineInfo.put("leaseSeconds", leaseSeconds);
 
         List<Map<String, Object>> robots = new ArrayList<>(robotRepository.findForMachine(machineId));
@@ -118,6 +120,14 @@ public class AgentAuthService {
         return maxInteractiveSessions != null && maxInteractiveSessions > 0
                 ? Math.min(slots, maxInteractiveSessions)
                 : slots;
+    }
+
+    /**
+     * Job background bersamaan di sebuah mesin: setelan mesinnya, dibatasi
+     * yang sanggup dijalankan agent-nya. Nol untuk agent yang belum mengenalnya.
+     */
+    public static int effectiveBackgroundJobs(int machineLimit, Integer agentLimit) {
+        return agentLimit == null ? 0 : Math.max(0, Math.min(machineLimit, agentLimit));
     }
 
     /**

@@ -9,9 +9,10 @@ import java.util.Map;
  *
  * @param machineName            nama komputer menurut agent — dibandingkan dengan nama mesinnya
  * @param maxInteractiveSessions batas sesi interaktif Windows di mesin itu (1 untuk Windows 10/11)
+ * @param maxBackgroundJobs      batas job background paralel agent itu (V31); null = agent yang belum mengenalnya
  */
 public record AgentLoginRequest(String machineKey, String machineName, String agentVersion, String os,
-                                Integer maxInteractiveSessions) {
+                                Integer maxInteractiveSessions, Integer maxBackgroundJobs) {
 
     public static AgentLoginRequest fromBody(Map<String, Object> body) {
         return new AgentLoginRequest(
@@ -19,6 +20,7 @@ public record AgentLoginRequest(String machineKey, String machineName, String ag
                 RequestBodies.trimmedText(body, "machineName"),
                 RequestBodies.trimmedText(body, "agentVersion"),
                 RequestBodies.trimmedText(body, "os"),
-                RequestBodies.optionalInteger(body, "maxInteractiveSessions"));
+                RequestBodies.optionalInteger(body, "maxInteractiveSessions"),
+                RequestBodies.optionalInteger(body, "maxBackgroundJobs"));
     }
 }

@@ -77,6 +77,9 @@ public class ProcessRepository {
                 SELECT p.id, p.name, p.package_name, p.package_version, p.environment,
                        p.description, p.created_at, p.folder_id,
                        p.timeout_seconds, p.stop_grace_seconds, p.max_retries, p.priority,
+                       EXISTS (SELECT 1 FROM packages k
+                                WHERE k.tenant_id = p.tenant_id AND k.name = p.package_name
+                                  AND k.version = p.package_version AND k.is_background) AS is_background,
                        (SELECT count(*) FROM jobs j
                          WHERE j.tenant_id = p.tenant_id AND j.folder_id = p.folder_id
                            AND j.process_name = p.name) AS job_count,

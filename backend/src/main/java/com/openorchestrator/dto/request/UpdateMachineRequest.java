@@ -16,6 +16,7 @@ import java.util.Map;
  *                     seluruh runtime mesin; tipe yang tidak disebut atau bernilai 0 dihapus.
  *                     Jumlahnya menjadi batas job bersamaan di mesin ini, yang dibatasi lagi oleh
  *                     jumlah sesi interaktif yang dilaporkan Windows.
+ * @param maxBackgroundJobs job background (V31) yang boleh berjalan bersamaan di mesin ini, di luar runtime-nya
  * @param state        Active, Maintenance (sementara tidak mengambil job baru), atau Disabled
  *                     (tidak dipakai sama sekali) — V12
  */
@@ -29,7 +30,10 @@ public record UpdateMachineRequest(
         @Max(value = 3600, message = "Lease paling lama 3600 detik.")
         Integer leaseSeconds,
         Map<String, Integer> runtimes,
-        String state) {
+        String state,
+        @Min(value = 1, message = "Job background minimal 1.")
+        @Max(value = 64, message = "Job background paling banyak 64.")
+        Integer maxBackgroundJobs) {
 
     public UpdateMachineRequest {
         type = Strings.emptyToNull(type);

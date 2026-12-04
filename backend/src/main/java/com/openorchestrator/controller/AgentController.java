@@ -1,6 +1,7 @@
 package com.openorchestrator.controller;
 
 import com.openorchestrator.common.RequestBodies;
+import com.openorchestrator.dto.request.AgentClaimRequest;
 import com.openorchestrator.dto.request.AgentHeartbeatRequest;
 import com.openorchestrator.dto.request.AgentLoginRequest;
 import com.openorchestrator.dto.request.AgentStateReport;
@@ -73,7 +74,7 @@ public class AgentController {
     @PostMapping("/jobs/claim")
     public ResponseEntity<Map<String, Object>> claim(@AuthenticationPrincipal OpenOrchestratorPrincipal principal,
                                                      @RequestBody(required = false) Map<String, Object> body) {
-        return agentService.claim(principal, RequestBodies.trimmedText(body, "robotId"))
+        return agentService.claim(principal, AgentClaimRequest.fromBody(body))
                 .map(job -> ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Map.<String, Object>of("job", job)))
                 .orElseGet(() -> ResponseEntity.noContent().build());
     }

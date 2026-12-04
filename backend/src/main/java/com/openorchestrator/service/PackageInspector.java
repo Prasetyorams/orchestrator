@@ -115,11 +115,12 @@ final class PackageInspector {
      * @param dependencies       dependensi dari project.json, "Id versi" (activity dan library)
      * @param dependencyVersions dependensi yang sama sebagai Id → versi, untuk disimpan dan dicocokkan dengan feed library
      * @param declaredLibraries  Id di "libraries" project.json (V21): dependensi yang ditandai Studio sebagai library
+     * @param background         proses background (V31): tidak butuh layar
      * @param warnings           yang tidak bisa dipastikan server, untuk ditampilkan ke pengunggah
      */
     record Inspection(String name, String version, String description, String entryPoint, byte[] content,
                       Layout layout, List<String> dependencies, Map<String, String> dependencyVersions,
-                      List<String> declaredLibraries, List<String> warnings) {
+                      List<String> declaredLibraries, boolean background, List<String> warnings) {
 
         boolean converted() {
             return layout != Layout.ZIP;
@@ -196,24 +197,37 @@ final class PackageInspector {
         static final ProjectDependencies NONE = new ProjectDependencies(Map.of(), List.of());
     }
 
-    /**
-     * Dependensi project.json dari isi paket yang SUDAH tersimpan (zip proyek,
-     * project.json di akarnya). Paket tanpa project.json, atau yang tidak
-     * terbaca, dianggap tanpa dependensi: yang dipakai di sini hanya untuk
-     * mencari library yang dibutuhkan, dan paket itu sudah lolos saat terbit.
-     */
+    /** @param background proses background (V31): tidak butuh layar */
+    record ProjectInfo(ProjectDependencies dependencies, boolean background) {
+
+        static final ProjectInfo NONE = new ProjectInfo(ProjectDependencies.NONE, false);
+    }
+
+    /** Dependensi saja, dari paket yang sudah tersimpan. */
     static ProjectDependencies projectDependencies(byte[] content) {
-        if (content == null) return ProjectDependencies.NONE;
+        return projectInfo(content).dependencies();
+    }
+
+    /**
+     * Isi project.json yang dibutuhkan server, dari paket yang SUDAH tersimpan
+     * (zip proyek, project.json di akarnya). Paket tanpa project.json, atau yang
+     * tidak terbaca, dianggap proses biasa tanpa dependensi: paket itu sudah
+     * lolos saat terbit.
+     */
+    static ProjectInfo projectInfo(byte[] content) {
+        if (content == null) return ProjectInfo.NONE;
 
         try {
             return withZip(content, "paket", zip -> {
                 ZipEntry entry = readEntries(zip, "paket").get(PROJECT_JSON);
-                if (entry == null) return ProjectDependencies.NONE;
+                if (entry == null) return ProjectInfo.NONE;
                 JsonNode projectJson = JSON.readTree(readText(zip, entry, PROJECT_JSON, "paket"));
-                return new ProjectDependencies(dependencies(projectJson), declaredLibraries(projectJson));
+                return new ProjectInfo(
+                        new ProjectDependencies(dependencies(projectJson), declaredLibraries(projectJson)),
+                        isBackground(projectJson));
             });
         } catch (RuntimeException e) {
-            return ProjectDependencies.NONE;
+            return ProjectInfo.NONE;
         }
     }
 
@@ -376,7 +390,8 @@ final class PackageInspector {
 
         return new Inspection(name, version, description, entryPoint, content, layout,
                 dependencies.entrySet().stream().map(d -> (d.getKey() + " " + d.getValue()).trim()).toList(),
-                java.util.Collections.unmodifiableMap(dependencies), declaredLibraries, List.copyOf(warnings));
+                java.util.Collections.unmodifiableMap(dependencies), declaredLibraries, isBackground(projectJson),
+                List.copyOf(warnings));
     }
 
     // -------------------------------------------------------------------- entri
@@ -759,6 +774,22 @@ final class PackageInspector {
             if (result.stream().noneMatch(trimmed::equalsIgnoreCase)) result.add(trimmed);
         }
         return List.copyOf(result);
+    }
+
+    /**
+     * Proses background (V31): {@code runtimeOptions.requiresUserInteraction}
+     * bernilai false, seperti di UiPath. Bentuk lain yang ditulis Studio dibaca
+     * kalau yang itu tidak ada; tanpa semuanya, prosesnya memakai layar.
+     */
+    private static boolean isBackground(JsonNode projectJson) {
+        if (projectJson == null) return false;
+
+        for (JsonNode node : List.of(projectJson.path("runtimeOptions"), projectJson)) {
+            JsonNode needsScreen = node.path("requiresUserInteraction");
+            if (needsScreen.isBoolean()) return !needsScreen.asBoolean();
+        }
+
+        return projectJson.path("isBackgroundProcess").asBoolean(projectJson.path("isBackground").asBoolean(false));
     }
 
     private static Map<String, String> dependencies(JsonNode projectJson) {
