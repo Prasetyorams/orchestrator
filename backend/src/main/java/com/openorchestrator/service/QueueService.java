@@ -9,12 +9,14 @@ import com.openorchestrator.dto.request.CreateQueueRequest;
 import com.openorchestrator.dto.request.MoveToFolderRequest;
 import com.openorchestrator.dto.request.NextQueueItemRequest;
 import com.openorchestrator.dto.request.QueueItemResultRequest;
+import com.openorchestrator.dto.request.QueueSlaRequest;
 import com.openorchestrator.dto.response.CreatedResponse;
 import com.openorchestrator.dto.response.NextQueueItemResponse;
 import com.openorchestrator.dto.response.QueueItemResultResponse;
 import com.openorchestrator.model.QueueItemStatus;
 import com.openorchestrator.model.Severity;
 import com.openorchestrator.repository.AlertRepository;
+import com.openorchestrator.repository.ProcessRepository;
 import com.openorchestrator.repository.QueueRepository;
 import com.openorchestrator.repository.QueueRepository.AbandonedItem;
 import com.openorchestrator.repository.QueueRepository.QueueItemSummary;
@@ -47,6 +49,7 @@ public class QueueService {
 
     static final int DEFAULT_ITEM_PAGE_SIZE = 200;
     static final int MAX_ITEM_PAGE_SIZE = 2000;
+    static final int MAX_SLA_MINUTES = 365 * 24 * 60;
 
     /** errorCode: hasil dilaporkan untuk butir yang tidak sedang IN_PROGRESS. */
     public static final String ITEM_NOT_IN_PROGRESS = "QUEUE_ITEM_NOT_IN_PROGRESS";
@@ -60,6 +63,7 @@ public class QueueService {
     private static final String ALERT_SOURCE = "queues";
 
     private final QueueRepository queueRepository;
+    private final ProcessRepository processRepository;
     private final AlertRepository alertRepository;
     private final FolderAccessService folderAccessService;
     private final PermissionChecker permissionChecker;
@@ -95,6 +99,35 @@ public class QueueService {
         if (queueRepository.moveToFolder(principal.tenantId(), name, folderId) == 0) {
             throw ApiException.notFound("Antrean '" + name + "' tidak ada.");
         }
+    }
+
+    /** Tanpa {@code slaMinutes}, SLA antrean itu dimatikan. */
+    public void updateSla(OpenOrchestratorPrincipal principal, String name, QueueSlaRequest request) {
+        UUID tenantId = principal.tenantId();
+        UUID folderId = queueRepository.findFolderId(tenantId, name)
+                .orElseThrow(() -> ApiException.notFound("Antrean '" + name + "' tidak ada."));
+        folderAccessService.requireAccessibleFolder(principal, folderId);
+
+        if (request.slaMinutes() == null) {
+            queueRepository.updateSla(tenantId, name, null, null, null);
+            return;
+        }
+
+        if (request.slaMinutes() < 1 || request.slaMinutes() > MAX_SLA_MINUTES) {
+            throw ApiException.badRequest("SLA harus antara 1 menit dan 365 hari.");
+        }
+
+        if (request.riskSlaMinutes() != null
+                && (request.riskSlaMinutes() < 1 || request.riskSlaMinutes() >= request.slaMinutes())) {
+            throw ApiException.badRequest("Batas berisiko harus lebih pendek dari SLA.");
+        }
+
+        if (request.processName() == null
+                || !processRepository.existsInFolder(tenantId, request.processName(), folderId)) {
+            throw ApiException.badRequest("Pilih proses di folder antrean ini.");
+        }
+
+        queueRepository.updateSla(tenantId, name, request.slaMinutes(), request.riskSlaMinutes(), request.processName());
     }
 
     @Transactional

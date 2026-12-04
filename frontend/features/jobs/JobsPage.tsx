@@ -220,14 +220,14 @@ function JobsContent({ folder }: { folder: FolderNode }) {
         icon: FileText,
         disabled: !can("logs.read"),
         hint: can("logs.read") ? undefined : hasNoPermission,
-        onSelect: () => router.push(`/monitoring/logs?jobId=${encodeURIComponent(j.id)}`),
+        onSelect: () => router.push(`/automation/logs?jobId=${encodeURIComponent(j.id)}`),
       },
       {
         label: t("Lihat Semua Log Proses"),
         icon: List,
         disabled: !can("logs.read"),
         hint: can("logs.read") ? undefined : hasNoPermission,
-        onSelect: () => router.push(`/monitoring/logs?process=${encodeURIComponent(j.processName)}`),
+        onSelect: () => router.push(`/automation/logs?process=${encodeURIComponent(j.processName)}`),
       },
     ];
   }

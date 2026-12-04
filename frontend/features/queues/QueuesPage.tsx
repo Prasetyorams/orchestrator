@@ -2,12 +2,12 @@
 
 import { useCallback, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { FolderInput, ListChecks, Trash2 } from "lucide-react";
+import { FolderInput, ListChecks, Timer, Trash2 } from "lucide-react";
 import { FolderRequired, PageHeading } from "@/components/layout/PageLayout";
 import { DataTable } from "@/components/ui/DataTable";
 import { Button, Card, ErrorNotice, IconButton } from "@/components/ui/primitives";
 import { MoveDialog } from "@/features/folders/MoveDialog";
-import { QueueDialog, QueueItemsDialog } from "@/features/queues/QueueDialogs";
+import { QueueDialog, QueueItemsDialog, QueueSlaDialog } from "@/features/queues/QueueDialogs";
 import { usePermissions } from "@/hooks/usePermissions";
 import { useT } from "@/lib/i18n";
 import { errorText } from "@/services/httpClient";
@@ -26,6 +26,7 @@ function QueuesContent({ folder }: { folder: FolderNode }) {
   const [detail, setDetail] = useState<Queue | null>(null);
   const [newValue, setNewValue] = useState(false);
   const [moving, setMoving] = useState<Queue | null>(null);
+  const [slaQueue, setSlaQueue] = useState<Queue | null>(null);
   const [error, setError] = useState("");
 
   const queue = useQuery({
@@ -111,9 +112,14 @@ function QueuesContent({ folder }: { folder: FolderNode }) {
                     <ListChecks size={16} />
                   </IconButton>
                   {can("queues.update") ? (
-                    <IconButton label={t("Pindahkan ke folder lain")} onClick={() => setMoving(q)}>
-                      <FolderInput size={16} />
-                    </IconButton>
+                    <>
+                      <IconButton label={t("Atur SLA")} onClick={() => setSlaQueue(q)}>
+                        <Timer size={16} />
+                      </IconButton>
+                      <IconButton label={t("Pindahkan ke folder lain")} onClick={() => setMoving(q)}>
+                        <FolderInput size={16} />
+                      </IconButton>
+                    </>
                   ) : null}
                   {can("queues.delete") ? (
                     <IconButton
@@ -142,6 +148,8 @@ function QueuesContent({ folder }: { folder: FolderNode }) {
       <QueueItemsDialog queue={detail} onClose={() => setDetail(null)} />
 
       {newValue ? <QueueDialog folder={folder} onClose={closeNew} onDone={refresh} /> : null}
+
+      {slaQueue ? <QueueSlaDialog queue={slaQueue} onClose={() => setSlaQueue(null)} onDone={refresh} /> : null}
 
       {moving ? (
         <MoveDialog

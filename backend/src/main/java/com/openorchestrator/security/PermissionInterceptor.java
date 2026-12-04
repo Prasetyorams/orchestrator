@@ -131,6 +131,13 @@ public class PermissionInterceptor implements HandlerInterceptor {
             signedIn(GET, "/api/dashboard/history"),
             signedIn(GET, "/api/search"),
 
+            // --- pemantauan folder; foldernya diperiksa MonitoringService ---
+            requires(GET, "/api/monitoring/overview", "jobs.read"),
+            requires(GET, "/api/monitoring/machines", "robots.read"),
+            requires(GET, "/api/monitoring/processes", "jobs.read"),
+            requires(GET, "/api/monitoring/queues", "queues.read"),
+            requires(GET, "/api/monitoring/queue-sla", "queues.read"),
+
             // --- folder ---
             FOLDER_LIST,
             requires(GET, "/api/folders/manage", "folders.read"),
@@ -207,6 +214,7 @@ public class PermissionInterceptor implements HandlerInterceptor {
             requires(GET, "/api/queues", "queues.read"),
             requires(POST, "/api/queues", "queues.create"),
             requires(PUT, "/api/queues/{name}/folder", "queues.update"),
+            requires(PUT, "/api/queues/{name}/sla", "queues.update"),
             requires(DELETE, "/api/queues/{name}", "queues.delete"),
             requires(GET, "/api/queues/{name}/items", "queues.read"),
             requires(POST, "/api/queues/{name}/items", "queues.update"),

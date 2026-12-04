@@ -62,7 +62,7 @@ public class QueueRepository {
 
         return database.queryRows("""
                 SELECT q.id, q.name, q.description, q.max_retries, q.accept_duplicates, q.created_at,
-                       q.folder_id,
+                       q.folder_id, q.sla_minutes, q.risk_sla_minutes, q.sla_process_name,
                        count(*) FILTER (WHERE i.status = 'NEW')         AS new_count,
                        count(*) FILTER (WHERE i.status = 'IN_PROGRESS') AS in_progress_count,
                        count(*) FILTER (WHERE i.status = 'SUCCESSFUL')  AS successful_count,
@@ -72,8 +72,7 @@ public class QueueRepository {
                   LEFT JOIN queue_items i
                          ON i.tenant_id = q.tenant_id AND i.queue_name = q.name
                  WHERE q.tenant_id = ?%s
-                 GROUP BY q.id, q.name, q.description, q.max_retries, q.accept_duplicates, q.created_at,
-                          q.folder_id
+                 GROUP BY q.id
                  ORDER BY q.name
                 """.formatted(folderFilter), args.toArray());
     }
@@ -143,6 +142,14 @@ public class QueueRepository {
     public int moveToFolder(UUID tenantId, String name, UUID folderId) {
         return database.update("UPDATE queues SET folder_id = ? WHERE tenant_id = ? AND name = ?",
                 folderId, tenantId, name);
+    }
+
+    /** Semuanya null mematikan SLA antrean itu. */
+    public void updateSla(UUID tenantId, String name, Integer slaMinutes, Integer riskSlaMinutes, String processName) {
+        database.update("""
+                UPDATE queues SET sla_minutes = ?, risk_sla_minutes = ?, sla_process_name = ?
+                 WHERE tenant_id = ? AND name = ?
+                """, slaMinutes, riskSlaMinutes, processName, tenantId, name);
     }
 
     public int deleteByName(UUID tenantId, String name) {

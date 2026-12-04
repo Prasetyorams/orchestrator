@@ -547,6 +547,89 @@ export type Queue = {
   totalCount: number;
   createdAt: string;
   folderId: string;
+  /** SLA antrean (V33); null kalau belum diatur. */
+  slaMinutes: number | null;
+  riskSlaMinutes: number | null;
+  slaProcessName: string | null;
+};
+
+/** Rentang halaman Pemantauan. */
+export type MonitoringInterval = "1h" | "1d" | "7d" | "30d";
+
+/** Pekerjaan yang belum selesai; setiap pekerjaan di satu keadaan saja. */
+export type JobStateCounts = {
+  running: number;
+  pending: number;
+  stopping: number;
+  /** Diminta dimatikan paksa. */
+  terminating: number;
+  suspended: number;
+  /** Diminta lanjut sesudah dijeda, robotnya belum melaporkan sudah lanjut. */
+  resumed: number;
+};
+
+/** Titik grafik: awalnya, lalu satu angka per deret. */
+export type Timeline = { from: string; until: string; points: { start: string; [series: string]: string | number }[] };
+
+export type MonitoringOverview = {
+  jobStates: JobStateCounts;
+  jobHistory: { successful: number; faulted: number; stopped: number };
+  /** null untuk peran tanpa izin membaca antrean. */
+  transactions: Timeline | null;
+};
+
+export type MonitoringMachine = {
+  id: string;
+  name: string;
+  hostname: string | null;
+  type: string;
+  status: "ONLINE" | "DISCONNECTED" | "OFFLINE" | "MAINTENANCE" | "DISABLED";
+  runtimes: number;
+  inUse: number;
+  lastHeartbeatAt: string | null;
+};
+
+export type MonitoringProcesses = {
+  processes: { id: string; name: string; folderId: string; folderName: string; status: string }[];
+  jobStates: JobStateCounts;
+  runningJobs: { id: string; processName: string; robotName: string | null; startedAt: string; runningSeconds: number }[];
+  completedJobs: Timeline;
+};
+
+export type MonitoringQueues = {
+  queues: {
+    id: string;
+    name: string;
+    folderId: string;
+    folderName: string;
+    status: string;
+    remaining: number;
+    inProgress: number;
+    added: number;
+  }[];
+  transactions: Timeline;
+};
+
+/** Prakiraan SLA satu antrean; kolom SLA null kalau SLA-nya belum diatur. */
+export type QueueSla = {
+  id: string;
+  name: string;
+  folderId: string;
+  folderName: string;
+  processName: string | null;
+  slaMinutes: number | null;
+  riskSlaMinutes: number | null;
+  inSla: number;
+  atRisk: number;
+  outSla: number;
+  runningRobots: number;
+  /** Rata-rata lama mengerjakan satu butir; null kalau belum ada yang berhasil. */
+  handlingSeconds: number | null;
+  riskBreaches: number;
+  slaBreaches: number;
+  riskRobots: number | null;
+  slaRobots: number | null;
+  status: "NO_SLA" | "OK" | "RISK" | "BREACH";
 };
 
 export type QueueItem = {

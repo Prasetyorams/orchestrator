@@ -5,6 +5,7 @@ import com.openorchestrator.dto.request.CreateQueueRequest;
 import com.openorchestrator.dto.request.MoveToFolderRequest;
 import com.openorchestrator.dto.request.NextQueueItemRequest;
 import com.openorchestrator.dto.request.QueueItemResultRequest;
+import com.openorchestrator.dto.request.QueueSlaRequest;
 import com.openorchestrator.dto.response.CreatedResponse;
 import com.openorchestrator.dto.response.NextQueueItemResponse;
 import com.openorchestrator.dto.response.OkResponse;
@@ -59,6 +60,14 @@ public class QueueController {
     public OkResponse moveToFolder(@AuthenticationPrincipal OpenOrchestratorPrincipal principal, @PathVariable String name,
                                    @Valid @RequestBody MoveToFolderRequest request) {
         queueService.moveToFolder(principal, name, request);
+
+        return OkResponse.success();
+    }
+
+    @PutMapping("/{name}/sla")
+    public OkResponse updateSla(@AuthenticationPrincipal OpenOrchestratorPrincipal principal, @PathVariable String name,
+                                @RequestBody QueueSlaRequest request) {
+        queueService.updateSla(principal, name, request);
 
         return OkResponse.success();
     }

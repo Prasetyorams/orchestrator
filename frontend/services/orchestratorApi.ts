@@ -34,6 +34,11 @@ import type {
   Machine,
   MachineState,
   ManagedFolder,
+  MonitoringInterval,
+  MonitoringMachine,
+  MonitoringOverview,
+  MonitoringProcesses,
+  MonitoringQueues,
   Package,
   Period,
   PermissionResource,
@@ -42,6 +47,7 @@ import type {
   Profile,
   Queue,
   QueueItem,
+  QueueSla,
   Robot,
   RobotSettings,
   Role,
@@ -163,6 +169,17 @@ export const OpenOrchestratorApi = {
   dashboard: (folderId?: string | null) => get<Dashboard>("/api/dashboard", inFolder(folderId)),
   history: (period: Period) => get<HistoryDay[]>("/api/dashboard/history", { period }),
   search: (q: string) => get<SearchHit[]>("/api/search", { q }),
+
+  // --- pemantauan folder ---
+  monitoringOverview: (folderId: string) => get<MonitoringOverview>("/api/monitoring/overview", { folderId }),
+  monitoringMachines: (folderId: string, includeSubfolders: boolean) =>
+    get<MonitoringMachine[]>("/api/monitoring/machines", { folderId, includeSubfolders }),
+  monitoringProcesses: (folderId: string, includeSubfolders: boolean, interval: MonitoringInterval) =>
+    get<MonitoringProcesses>("/api/monitoring/processes", { folderId, includeSubfolders, interval }),
+  monitoringQueues: (folderId: string, includeSubfolders: boolean, interval: MonitoringInterval) =>
+    get<MonitoringQueues>("/api/monitoring/queues", { folderId, includeSubfolders, interval }),
+  queueSla: (folderId: string, includeSubfolders: boolean) =>
+    get<QueueSla[]>("/api/monitoring/queue-sla", { folderId, includeSubfolders }),
 
   // --- pekerjaan ---
   jobs: (params?: { state?: string; process?: string; folderId?: string | null; limit?: number }) =>
@@ -400,6 +417,10 @@ export const OpenOrchestratorApi = {
   }) => post<{ ok: boolean }>("/api/queues", body),
   moveQueue: (name: string, folderId: string) =>
     put<{ ok: boolean }>(`/api/queues/${encodeSegment(name)}/folder`, { folderId }),
+  updateQueueSla: (
+    name: string,
+    body: { slaMinutes: number | null; riskSlaMinutes?: number | null; processName?: string },
+  ) => put<{ ok: boolean }>(`/api/queues/${encodeSegment(name)}/sla`, body),
   deleteQueue: (name: string) => del<{ ok: boolean }>(`/api/queues/${encodeSegment(name)}`),
   queueItems: (name: string, params?: { status?: string; limit?: number }) =>
     get<QueueItem[]>(`/api/queues/${encodeSegment(name)}/items`, params),

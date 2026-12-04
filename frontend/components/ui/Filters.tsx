@@ -1,7 +1,7 @@
 "use client";
 
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import { Check, ChevronDown, Search } from "lucide-react";
+import { Check, ChevronDown, Columns3, Search } from "lucide-react";
 import { inputClass } from "@/components/ui/Dialog";
 import { useT } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -291,6 +291,49 @@ export function SwitchList({
         </OptionPicker>
       ))}
     </div>
+  );
+}
+
+/** Tombol "Kolom" di atas tabel: kolom mana yang tampil. */
+export function ColumnPicker({
+  choices,
+  selection,
+  onChange,
+  hint,
+}: {
+  /** Judul kolom yang boleh disembunyikan, belum diterjemahkan. */
+  choices: string[];
+  selection: string[];
+  onChange: (selection: string[]) => void;
+  hint?: string;
+}) {
+  const { t } = useT();
+
+  return (
+    <Popover
+      label={t("Kolom")}
+      width="w-56"
+      buttonClass={(open) =>
+        cn(
+          "inline-flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-sm font-medium text-ink transition hover:bg-slate-100",
+          open && "bg-slate-100",
+        )
+      }
+      button={
+        <>
+          <Columns3 size={16} aria-hidden="true" />
+          {t("Kolom")}
+          <ChevronDown size={14} aria-hidden="true" className="text-muted" />
+        </>
+      }
+    >
+      {() => (
+        <>
+          <SwitchList choices={choices} selection={selection} listLabel={t("Kolom")} label={(k) => t(k)} onChange={onChange} />
+          {hint ? <p className="mt-1 border-t border-line px-2.5 pb-1 pt-2 text-xs text-muted">{hint}</p> : null}
+        </>
+      )}
+    </Popover>
   );
 }
 

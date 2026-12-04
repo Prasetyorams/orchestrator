@@ -62,10 +62,15 @@ export const SUB_TABS: Record<string, SubTab[]> = {
     { label: "Pekerjaan", href: "/automation/jobs", permission: "jobs.read" },
     { label: "Pemicu", href: "/automation/triggers", permission: "triggers.read" },
     { label: "Paket", href: "/automation/packages", permission: "packages.read" },
+    { label: "Catatan", href: "/automation/logs", permission: "logs.read" },
   ],
   monitoring: [
+    { label: "Ikhtisar", href: "/monitoring/overview", permission: "jobs.read" },
+    { label: "Mesin", href: "/monitoring/machines", permission: "robots.read" },
+    { label: "Proses", href: "/monitoring/processes", permission: "jobs.read" },
+    { label: "Antrean", href: "/monitoring/queues", permission: "queues.read" },
+    { label: "SLA", href: "/monitoring/sla", permission: "queues.read" },
     { label: "Robot", href: "/monitoring/robots", permission: "robots.read" },
-    { label: "Catatan", href: "/monitoring/logs", permission: "logs.read" },
   ],
   tenantUsers: [
     { label: "Pengguna", href: "/tenant/users", permission: "users.read" },
@@ -101,7 +106,7 @@ export const FOLDER_TABS: Tab[] = [
   },
   {
     label: "Pemantauan",
-    href: "/monitoring/robots",
+    href: "/monitoring/overview",
     icon: ChartNoAxesColumn,
     prefix: "/monitoring",
     permission: subPermissions(SUB_TABS.monitoring),

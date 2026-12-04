@@ -15,6 +15,7 @@ const nextConfig = {
     return [
       { source: "/monitoring/jobs", destination: "/automation/jobs", permanent: false },
       { source: "/monitoring/triggers", destination: "/automation/triggers", permanent: false },
+      { source: "/monitoring/logs", destination: "/automation/logs", permanent: false },
       { source: "/automation/libraries", destination: "/buckets", permanent: false },
       { source: "/robots", destination: "/tenant/robots", permanent: false },
       { source: "/robots/machines", destination: "/tenant/robots", permanent: false },

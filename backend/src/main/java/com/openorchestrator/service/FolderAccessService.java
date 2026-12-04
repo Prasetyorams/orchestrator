@@ -148,6 +148,28 @@ public class FolderAccessService {
     }
 
     /**
+     * Folder yang diminta beserta, kalau diminta, subfoldernya yang juga boleh
+     * dibuka orang itu. Foldernya wajib disebut: hasilnya tidak pernah kosong.
+     */
+    public Set<UUID> resolveFolderScope(OpenOrchestratorPrincipal principal, String folderId,
+                                        boolean includeSubfolders) {
+        UUID root = resolveFolderFilter(principal, folderId);
+        if (root == null) throw ApiException.badRequest("folderId wajib diisi.");
+
+        Set<UUID> scope = new HashSet<>(Set.of(root));
+
+        if (includeSubfolders) {
+            FolderAccess access = accessibleFolders(principal);
+
+            for (UUID descendant : folderRepository.findDescendantIds(principal.tenantId(), root)) {
+                if (access.allows(descendant)) scope.add(descendant);
+            }
+        }
+
+        return scope;
+    }
+
+    /**
      * Folder itu, kalau ada dan boleh dibuka — termasuk {@code ownerId}-nya.
      *
      * <p>Folder pribadi orang lain dijawab "tidak ada", bukan "tidak berhak":

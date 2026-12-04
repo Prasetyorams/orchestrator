@@ -2,11 +2,11 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { ChevronDown, ChevronUp, Columns3, Download, ListFilter, RotateCw, Search, X } from "lucide-react";
+import { ChevronDown, ChevronUp, Download, ListFilter, RotateCw, Search, X } from "lucide-react";
 import { FolderRequired, Toolbar } from "@/components/layout/PageLayout";
 import { type Column, DataTable } from "@/components/ui/DataTable";
 import { inputClass } from "@/components/ui/Dialog";
-import { CheckboxList, FilterPill, OptionList, Popover, SwitchList } from "@/components/ui/Filters";
+import { CheckboxList, ColumnPicker, FilterPill, OptionList } from "@/components/ui/Filters";
 import { LEVEL_COLORS } from "@/components/ui/LevelSelect";
 import { Badge, Button, Card, ErrorNotice } from "@/components/ui/primitives";
 import { RUN_TRIGGERS } from "@/constants/api";
@@ -349,38 +349,12 @@ function LogsContent({ folder }: { folder: FolderNode }) {
           />
         </div>
 
-        <Popover
-          label={t("Kolom")}
-          width="w-56"
-          buttonClass={(open) =>
-            cn(
-              "inline-flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-sm font-medium text-ink transition hover:bg-slate-100",
-              open && "bg-slate-100",
-            )
-          }
-          button={
-            <>
-              <Columns3 size={16} aria-hidden="true" />
-              {t("Kolom")}
-              <ChevronDown size={14} aria-hidden="true" className="text-muted" />
-            </>
-          }
-        >
-          {() => (
-            <>
-              <SwitchList
-                choices={OPTIONAL_COLUMNS}
-                selection={columns}
-                listLabel={t("Kolom")}
-                label={(k) => t(k)}
-                onChange={toggleColumn}
-              />
-              <p className="mt-1 border-t border-line px-2.5 pb-1 pt-2 text-xs text-muted">
-                {t("Waktu dan Pesan selalu tampil.")}
-              </p>
-            </>
-          )}
-        </Popover>
+        <ColumnPicker
+          choices={OPTIONAL_COLUMNS}
+          selection={columns}
+          onChange={toggleColumn}
+          hint={t("Waktu dan Pesan selalu tampil.")}
+        />
 
         <span className="hidden h-6 w-px bg-line sm:block" aria-hidden="true" />
 

@@ -3,7 +3,9 @@ package com.openorchestrator.service;
 import com.openorchestrator.common.ApiException;
 import com.openorchestrator.dto.request.NextQueueItemRequest;
 import com.openorchestrator.dto.request.QueueItemResultRequest;
+import com.openorchestrator.dto.request.QueueSlaRequest;
 import com.openorchestrator.repository.AlertRepository;
+import com.openorchestrator.repository.ProcessRepository;
 import com.openorchestrator.repository.QueueRepository;
 import com.openorchestrator.repository.QueueRepository.AbandonedItem;
 import com.openorchestrator.repository.QueueRepository.QueueItemSummary;
@@ -15,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -53,6 +56,11 @@ class QueueServiceTest {
         public Set<UUID> robotFolders(OpenOrchestratorPrincipal principal) {
             return robotFolders;
         }
+
+        @Override
+        public Map<String, Object> requireAccessibleFolder(OpenOrchestratorPrincipal principal, UUID folderId) {
+            return Map.of();
+        }
     };
 
     private QueueService service(QueueItemSummary item, List<AbandonedItem> abandoned) {
@@ -79,7 +87,13 @@ class QueueServiceTest {
                 return abandoned;
             }
         };
-        return new QueueService(queues, new AlertRepository(database), folderAccess,
+        ProcessRepository processes = new ProcessRepository(database) {
+            @Override
+            public boolean existsInFolder(UUID tenantId, String name, UUID folderId) {
+                return "Proses Tagihan".equals(name) && QUEUE_FOLDER.equals(folderId);
+            }
+        };
+        return new QueueService(queues, processes, new AlertRepository(database), folderAccess,
                 (principal, permission) -> !"queues.delete".equals(permission) || mayDelete,
                 TestProperties.defaults(), event -> { });
     }
@@ -123,6 +137,29 @@ class QueueServiceTest {
         assertEquals(HttpStatus.CONFLICT, error.status());
         assertEquals(QueueService.ITEM_NOT_IN_PROGRESS, error.errorCode());
         assertTrue(database.statementsContaining("UPDATE queue_items").isEmpty());
+    }
+
+    @Test
+    @DisplayName("SLA antrean (V33): proses di folder antreannya, dan batas berisiko lebih pendek dari SLA")
+    void slaIsValidated() {
+        for (QueueSlaRequest invalid : List.of(new QueueSlaRequest(0, null, "Proses Tagihan"),
+                new QueueSlaRequest(60, 60, "Proses Tagihan"), new QueueSlaRequest(60, 30, null),
+                new QueueSlaRequest(60, 30, "Proses folder lain"))) {
+            assertEquals(HttpStatus.BAD_REQUEST, assertThrows(ApiException.class,
+                    () -> service(null).updateSla(user, "Tagihan", invalid)).status());
+        }
+        assertTrue(database.statementsContaining("UPDATE queues").isEmpty());
+
+        service(null).updateSla(user, "Tagihan", new QueueSlaRequest(60, 30, " Proses Tagihan "));
+        assertEquals(List.of(60, 30, "Proses Tagihan", TENANT, "Tagihan"), database.argumentsOf("UPDATE queues"));
+    }
+
+    @Test
+    @DisplayName("SLA kosong mematikan SLA antrean itu, proses dan batas berisikonya ikut dikosongkan")
+    void emptySlaIsRemoved() {
+        service(null).updateSla(user, "Tagihan", new QueueSlaRequest(null, 30, "Proses Tagihan"));
+
+        assertEquals(Arrays.asList(null, null, null, TENANT, "Tagihan"), database.argumentsOf("UPDATE queues"));
     }
 
     @Test
