@@ -7,6 +7,7 @@ Dokumen ini adalah spesifikasi teknis untuk tim **Open Orchestrator** (`Prasetyo
 > - `project.json` menulis standar UiPath: `"runtimeOptions": { "requiresUserInteraction": false }`.
 > - Open Studio menyediakan jenis proyek **Background Process**, pengaturan di **Project Settings**, dan aturan Workflow Analyzer **`OS-BGP-001`**.
 > - Open Assistant sudah bisa menjalankan **1 Foreground (UI) + hingga 10 Background Process paralel** secara lokal/attended di 1 PC & 1 akun Windows.
+> - Robot Agent: opsi **Session 0 per robot** (`backgroundSessionMode`, ala UiPath) — Background Process tanpa sesi Windows, sebagai akun robot atau Local Service. Lihat **§7**.
 > - Robot Agent (`AgentJobHost`, `AgentV2Loop`, `AgentV2JobRunner`) sudah mendukung **1 job Foreground + hingga `maxBackgroundJobs` (bawaan 8) Background Process paralel** pada 1 robot/akun Windows, mengirim `activeJobIds[]` (semua job aktif), `pausedJobs[]`, `foregroundBusy`, `runningBackgroundJobs`, `maxBackgroundJobs`, serta opsi klaim `acceptForeground` / `acceptBackground`.
 >
 > **Yang masih membatasi jalur Unattended via Orchestrator saat ini** ada di sisi backend Orchestrator (4 titik penjaga di `AgentService.claim` & `JobRepository`), yang diuraikan lengkap di bawah ini.
@@ -170,7 +171,7 @@ ALTER TABLE robots
   2. **Kelayakan Background (`canClaimBackground`):**
      - `acceptBackground != false`
      - `robot.needsAttention == null` dan `agentState != "Error"`
-     - **TIDAK** mewajibkan `sessionReady == true` *(Background Process boleh berjalan saat layar terkunci)*. Agent sendiri hanya mengirim `acceptBackground=true` bila sesi akun robot siap ATAU masih masuk dalam keadaan terkunci (`session.state = Locked`); tanpa sesi akun robot (`None`/`Disconnected`) agent tidak mengklaim, karena Background Process selalu dijalankan sebagai akun robot — tidak pernah sebagai akun service (LocalSystem).
+     - **TIDAK** mewajibkan `sessionReady == true` *(Background Process boleh berjalan saat layar terkunci)*. Agent sendiri hanya mengirim `acceptBackground=true` bila sesi akun robot siap ATAU masih masuk dalam keadaan terkunci (`session.state = Locked`); tanpa sesi akun robot (`None`/`Disconnected`) agent tidak mengklaim, karena Background Process selalu dijalankan sebagai akun robot — tidak pernah sebagai akun service (LocalSystem). **Pengecualian:** robot dengan mode Session 0 (§7) — agent mengklaim Background Process walau tanpa sesi sama sekali, dan menjalankannya sebagai akun robot / Local Service di Session 0 (tetap bukan LocalSystem).
      - **TIDAK** mewajibkan `busyLocalSince == null` *(Background Process boleh berjalan bersamaan dengan Open Assistant lokal!)*
      - **TIDAK** memblokir jika robot sedang memegang job Foreground atau Background lain!
      - `jobRepository.countHeldBackgroundOnMachine(machineId) < effectiveMaxBackgroundJobs`
@@ -270,3 +271,86 @@ public boolean robotHoldsForegroundJob(UUID robotId) {
 3. **1 Foreground UI + 3 Background Process Bersamaan:** jalankan 1 job Foreground UI + 3 job Background Process di 1 robot yang sama → verifikasi keempatnya `RUNNING` bersamaan; jika ada job Foreground ke-2 masuk antrean, job Foreground ke-2 tetap `PENDING` sampai Foreground ke-1 selesai!
 4. **Stop/Kill Mandiri per Job:** saat 3 Background Process berjalan paralel di 1 robot, tekan **Stop** pada job #2 saja → verifikasi hanya job #2 yang `STOPPED`, sedangkan job #1 dan #3 tetap berjalan hingga `SUCCESSFUL`.
 5. **Layar Terkunci (Background Process):** kunci layar Windows (Win+L) pada PC robot → jalankan Background Process dari Orchestrator → verifikasi job tetap ter-claim dan `SUCCESSFUL`, sementara job Foreground UI tetap menunggu sesi terbuka.
+
+---
+
+## 7. Mode Session 0 per Robot (`backgroundSessionMode`, ala UiPath)
+
+> **Status sisi Robot Agent (repo `Studio`, 4 Des 2026):** sudah dibangun dan lulus uji unit (pembuat peluncur
+> tiruan). Peluncur Windows sungguhan (`Session0ExecutorLauncher`: `LogonUser` + `CreateProcessAsUser` dari service
+> LocalSystem) **terkompilasi, belum diuji** di VM/robot sungguhan.
+
+UiPath menjalankan Background Process unattended di **Session 0** (tanpa sesi Windows interaktif, tanpa layar):
+bawaannya sebagai *Local Service*, atau sebagai akun robot dengan kredensial dari Orchestrator
+(`UIPATH_HEADLESS_WITH_USER=True` di mesin robot). Open Studio menyediakan hal yang sama, tetapi diatur **per robot
+di Orchestrator** (keputusan pemilik repo Studio), bukan variabel lingkungan di mesin.
+
+Bawaan saat ini (dan bila Orchestrator tidak mengirim field ini): Background Process berjalan di **sesi Windows akun
+robot** (boleh terkunci; sesi dibuat lewat auto-logon / RDP loopback bila belum ada).
+
+### 7.1. Nilai field
+
+| `backgroundSessionMode` | Proses Background berjalan sebagai | Butuh sesi Windows akun robot? | Catatan |
+|---|---|---|---|
+| `UserSession` (bawaan) | akun robot, di sesinya | Ya | Perilaku sekarang. Office/COM paling aman. |
+| `Session0RobotAccount` | akun robot, di Session 0 | **Tidak** | Setara `UIPATH_HEADLESS_WITH_USER=True`. **Wajib** `windowsPasswordLocal=false` + sandi Windows tersimpan di Orchestrator. Profil pengguna dimuat (HKCU, %APPDATA%); akses jaringan/DB Windows auth sebagai akun robot. |
+| `Session0LocalService` | `NT AUTHORITY\LocalService`, di Session 0 | **Tidak** | Bawaan UiPath. Tanpa sandi, **tanpa identitas jaringan** (share/DB Windows auth gagal), tanpa akses ke berkas milik akun robot. |
+
+Agent membaca nilai tanpa peduli huruf besar/kecil, `_`, dan `-` (mis. `SESSION0_ROBOT_ACCOUNT` juga diterima). Nilai
+tak dikenal = `UserSession`. Job **Foreground** tidak terpengaruh mode ini.
+
+### 7.2. Basis data
+
+Tambahkan ke migrasi Background Process (`V31`, atau migrasi berikutnya bila `V31` sudah terpakai):
+
+```sql
+ALTER TABLE robots
+    ADD COLUMN IF NOT EXISTS background_session_mode VARCHAR(32) NOT NULL DEFAULT 'UserSession'
+    CHECK (background_session_mode IN ('UserSession', 'Session0RobotAccount', 'Session0LocalService'));
+```
+
+### 7.3. API agent
+
+- **`POST /api/agent/login` → `robots[]`:** sertakan `"backgroundSessionMode"` per robot. Di kode saat ini cukup
+  menambah kolom ke `RobotRepository.findForMachine(UUID machineId)` (yang juga membawa `resolution_*` untuk agent).
+- **`POST /api/agent/jobs/{id}/windows-credential`:** **tidak berubah.** Untuk `Session0RobotAccount` agent memanggilnya
+  tepat sebelum meluncurkan runtime, selagi job masih `PREPARING_SESSION` (syarat yang sudah ada di
+  `AgentService.windowsCredential`). Sandi tidak disimpan agent dan tidak masuk log.
+- **`POST /api/agent/jobs/claim`:** untuk robot Session 0, agent mengirim `acceptBackground=true` walau robot **tidak
+  punya sesi Windows sama sekali** (`session.state = None`, `sessionReady=false`). Jadi penjaga `sessionReady` di
+  `AgentService.claim` (lihat §3.3) **tidak boleh** menolak klaim Background Process bila `acceptBackground=true`.
+  Job Foreground tetap butuh sesi siap (`acceptForeground` tetap `false` tanpa sesi).
+
+### 7.4. Dasbor (Tenant › Robots)
+
+- Pilihan **"Background Process dijalankan di"**: *Sesi Windows akun robot (bawaan)* / *Session 0 — akun robot* /
+  *Session 0 — Local Service*, dengan teks bantuan batasannya (tanpa UI sama sekali; Office bisa tidak bekerja di
+  Session 0; Local Service tanpa akses jaringan sebagai akun robot).
+- Validasi: *Session 0 — akun robot* ditolak (atau diberi peringatan) bila sandi Windows robot disimpan di mesin
+  (`windowsPasswordLocal=true`) atau belum diisi. Agent sendiri jatuh ke `UserSession` dan mencatat alasannya di
+  log agent bila kombinasi ini tetap terkirim.
+- Perubahan field dicatat di audit seperti field robot lain.
+
+### 7.5. Hak Windows di mesin robot (untuk `Session0RobotAccount`)
+
+Agent memakai `LogonUser` jenis **BATCH** (seperti Task Scheduler "jalankan walau pengguna tidak login"); bila akun
+tak punya hak itu, dicoba **INTERACTIVE**. Akun robot perlu salah satu hak **"Log on as a batch job"** atau
+**"Allow log on locally"** (Local Security Policy / GPO). Kalau keduanya tidak ada, job gagal `LogonFailed` dengan
+pesan yang menyebut hak tersebut.
+
+### 7.6. Kompatibilitas mundur
+
+| Kombinasi | Perilaku |
+|---|---|
+| Agent baru + Orchestrator tanpa field | Field tidak dikirim → `UserSession` (perilaku sekarang). |
+| Agent lama + Orchestrator dengan field | Agent mengabaikan field → `UserSession`. Dasbor sebaiknya memberi tahu bahwa mode Session 0 butuh Robot Agent versi baru. |
+| Agent baru + Orchestrator dengan field | Penuh: Background Process jalan tanpa sesi Windows sesuai mode robot. |
+
+### 7.7. Skenario uji E2E
+
+1. Robot `Session0RobotAccount` (sandi di Orchestrator), **akun robot tidak login** (tidak ada sesi): Start Job
+   Background Process berisi `whoami` → job `SUCCESSFUL` tanpa sesi RDP dibuat; keluaran = akun robot; proses
+   runtime di sesi 0.
+2. Robot `Session0LocalService`: job yang sama → keluaran `nt authority\local service`.
+3. Robot `Session0RobotAccount` dengan sandi salah → job `FAULTED`, `errorCode = LogonFailed`, pesan tanpa sandi.
+4. Robot `Session0…` menjalankan job **Foreground** → tetap menunggu/menyiapkan sesi Windows seperti biasa.
