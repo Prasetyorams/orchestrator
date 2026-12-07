@@ -1594,6 +1594,70 @@ dan tidak ada untuk mesin lain), `command` untuk Stop/Kill/Pause/Resume, `settin
 
 **Belum** diuji dengan Robot Agent sungguhan, dan belum di jaringan bank.
 
+## Wajib ganti kata sandi dan syarat sandi kuat (7 Des 2026, V34)
+
+Dua fitur akun lokal, keduanya **sudah di-deploy** (7 Des 2026; commit `e095771` dan `5ebb7ff`, migrasi
+`V34__must_change_password.sql`). Robot Agent v2 (machine key, `/api/agent/*`), token executor, dan aplikasi
+eksternal **tidak terkena**. Yang terkena hanya klien yang masuk dengan nama dan sandi akun lokal: Studio, Open
+Assistant (v1 dan sesi V11), robot v1, dan activity `Custom.Orchestrator`. Tidak ada penanda baru di `/api/health`;
+kenali dari `errorCode`.
+
+**1. Syarat sandi (commit `e095771`).** Minimal 8 karakter dan harus memuat huruf besar, huruf kecil, angka, serta
+simbol (spasi tidak dihitung simbol). Sandi juga tidak boleh memuat nama pengguna. Sandi lama yang lemah **tetap
+bisa dipakai masuk**; aturannya hanya berlaku saat sandi dibuat atau diganti:
+
+- `POST /api/users` (tambah pengguna atau reset oleh admin) dan `POST /api/auth/password` → `400`, `errorCode`
+  `PASSWORD_TOO_WEAK`. Pesannya (`error`) aman ditampilkan apa adanya.
+- `POST /api/auth/password` juga menolak sandi baru yang sama dengan sandi saat ini (`400`).
+- Sandi Windows robot dan aset Credential tidak terkena.
+
+**2. Wajib ganti sandi saat masuk berikutnya (V34, commit `5ebb7ff`).** Admin bisa menandai akun lokal di
+**Tenant › Pengguna**. Pemiliknya harus mengganti sandi di dasbor sebelum bisa memakai Orchestrator.
+
+- **Masuk tanpa `client: "dashboard"`** (Studio, Open Assistant v1, robot v1, `Custom.Orchestrator`) dengan sandi
+  yang **benar** dijawab `403`:
+  `{"error": "Kata sandi akun ini harus diganti dulu. Masuk ke dasbor Open Orchestrator untuk menggantinya.",
+  "errorCode": "PASSWORD_CHANGE_REQUIRED"}`. Sandi yang salah tetap dijawab `401` seperti biasa, jadi tanda ini tidak
+  pernah terbaca tanpa sandi yang benar.
+- **Token yang sudah terbit ikut tertahan** begitu admin memasang tandanya, termasuk token sesi Open Assistant V11
+  (`asid`). Semua endpoint dijawab `403 PASSWORD_CHANGE_REQUIRED` dengan pesan "Ganti kata sandi Anda dulu sebelum
+  memakai Open Orchestrator.", **kecuali** `GET /api/auth/me`, `POST /api/auth/password`, `POST /api/auth/logout`,
+  `GET /api/auth/session`, dan `POST /api/auth/session/activity`. Begitu sandinya diganti, atau admin mencabut
+  tandanya, token yang sama langsung berlaku lagi tanpa perlu masuk ulang.
+- `GET /api/auth/me` dan `GET /api/users` punya kolom baru `mustChangePassword` (boolean). Jawaban
+  `POST /api/auth/login` juga membawa `mustChangePassword`, tetapi untuk klien selain dasbor nilainya selalu `false`,
+  karena kalau `true` masuknya sudah ditolak.
+- `POST /api/users` menerima `mustChangePassword` (boolean, opsional). Kalau isian ini tidak dikirim, tandanya tidak
+  berubah, dan pengguna baru dibuat tanpa tanda, seperti sebelumnya.
+
+**Penting untuk akun robot/layanan:** di dialog **Tambah pengguna** dasbor, centang "Wajib ganti kata sandi saat
+masuk berikutnya" **menyala secara bawaan** untuk akun lokal baru. Akun yang dipakai robot v1, Studio di VM robot,
+atau `Custom.Orchestrator` sebaiknya dibuat dengan centang itu **dimatikan**. Kalau tidak, akun itu akan tertolak
+`403` sampai seseorang masuk ke dasbor dan mengganti sandinya.
+
+**Yang disarankan (tidak wajib):** perlakukan `403 PASSWORD_CHANGE_REQUIRED` sebagai galat tetap, bukan galat
+sementara. Jangan mengulang masuk terus-menerus; tampilkan pesan dari server (mis. robot v1 masuk ke keadaan perlu
+perhatian). Titik masuknya di Studio `main`:
+
+- `OpenStudio/Orchestrator/StudioOrchestratorClient.cs:386`
+- `OpenAssistant/Core/AssistantOrchestratorClient.cs:1096`
+- `OpenAssistant/Views/RunnerWindow.xaml.cs:2774`
+- `OpenStudio.Robot.Core/Orchestrator/ForgeHubOrchestratorClient.cs:127`
+- `Custom.Orchestrator/Runtime/HubConnection.cs:471`
+
+Open Assistant V11 (`/assistant/connect`) tidak perlu diubah. Pemilik akun bertanda yang masuk lewat halaman itu
+diarahkan dulu ke layar ganti sandi di dasbor, lalu kembali ke halaman persetujuan.
+
+**Diuji di sisi Orchestrator:**
+
+- 487 uji unit.
+- E2E syarat sandi (32 pemeriksaan) dan E2E wajib ganti sandi (42 pemeriksaan) melawan backend uji. Yang diperiksa
+  antara lain masuk tanpa `client` → `403`, token lama tertahan lalu lepas lagi, dan audit.
+- Layar dasbor.
+
+**Belum diuji:** tampilan pesan `403` di Studio, Open Assistant, dan robot v1 yang sungguhan; alur `/assistant/connect`
+untuk akun bertanda; token `asid` yang tertahan (sudah diterapkan di kode, tetapi belum diperiksa E2E).
+
 ## Balasan untuk tim robot: mode Session 0 per robot (PR #21 §7, V32)
 
 Sudah dibuat sesuai §7 catatan Anda dan **sudah di-deploy** (4 Des 2026). Penandanya
