@@ -33,8 +33,9 @@ export function Shell({ children }: { children: ReactNode }) {
 
   // Layar masuk dan persetujuan Open Assistant berdiri sendiri, tanpa bilah
   // dan folder: yang kedua hanya meminta satu keputusan, dan tidak boleh
-  // tertutup menu atau beranda yang sedang dimuat.
-  if (path === "/login" || path === "/assistant/connect") {
+  // tertutup menu atau beranda yang sedang dimuat. Begitu juga layar wajib
+  // ganti sandi (V34): sebelum sandinya diganti, server menolak isi kerangka.
+  if (path === "/login" || path === "/assistant/connect" || path === "/password") {
     return <main className="min-h-screen">{children}</main>;
   }
 

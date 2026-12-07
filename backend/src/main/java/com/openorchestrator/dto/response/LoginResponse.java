@@ -3,6 +3,9 @@ package com.openorchestrator.dto.response;
 /**
  * Jawaban masuk. Dibaca Studio, Open Assistant, dan dasbor — nama medannya bagian
  * dari kontrak API.
+ *
+ * @param mustChangePassword V34: dasbor harus meminta sandi baru sebelum apa pun
+ *                           (hanya dasbor yang pernah menerima true; klien lain ditolak)
  */
 public record LoginResponse(
         String token,
@@ -12,5 +15,6 @@ public record LoginResponse(
         String displayName,
         String role,
         String tenantId,
-        String tenantName) {
+        String tenantName,
+        boolean mustChangePassword) {
 }

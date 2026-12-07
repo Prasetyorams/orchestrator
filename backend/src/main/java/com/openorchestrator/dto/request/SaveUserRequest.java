@@ -16,6 +16,8 @@ import jakarta.validation.constraints.NotNull;
  * @param isActive     tidak dikirim berarti aktif
  * @param authProvider LOCAL atau AD (V19); kosong = akun lokal untuk pengguna baru, tidak berubah saat menyunting
  * @param adUsername   nama Windows AD (sAMAccountName) untuk authProvider AD; kosong = sama dengan username
+ * @param mustChangePassword V34, hanya akun lokal: wajib ganti sandi saat masuk berikutnya.
+ *                           Tidak dikirim = tidak untuk pengguna baru, tidak berubah saat menyunting
  */
 public record SaveUserRequest(
         @NotNull(message = "Nama pengguna wajib diisi.")
@@ -26,11 +28,12 @@ public record SaveUserRequest(
         String role,
         @JsonProperty("isActive") Boolean isActive,
         String authProvider,
-        String adUsername) {
+        String adUsername,
+        Boolean mustChangePassword) {
 
     public SaveUserRequest(String username, String password, String displayName, String email, String role,
                            Boolean isActive) {
-        this(username, password, displayName, email, role, isActive, null, null);
+        this(username, password, displayName, email, role, isActive, null, null, null);
     }
 
     public SaveUserRequest {
@@ -45,6 +48,7 @@ public record SaveUserRequest(
     }
 
     public SaveUserRequest withAdUsername(String value) {
-        return new SaveUserRequest(username, password, displayName, email, role, isActive, authProvider, value);
+        return new SaveUserRequest(username, password, displayName, email, role, isActive, authProvider, value,
+                mustChangePassword);
     }
 }

@@ -33,7 +33,8 @@ import java.util.concurrent.ConcurrentHashMap;
 @RequiredArgsConstructor
 public class PermissionService implements PermissionChecker {
 
-    private record CachedPatterns(Set<String> patterns, Instant expiresAt) {
+    /** @param mustChangePassword V34: hanya profil, ganti sandi, dan keluar yang boleh (PermissionInterceptor) */
+    private record CachedAccess(Set<String> patterns, boolean mustChangePassword, Instant expiresAt) {
     }
 
     /**
@@ -68,7 +69,7 @@ public class PermissionService implements PermissionChecker {
     private final OpenOrchestratorProperties properties;
     private final Clock clock;
 
-    private final Map<UUID, CachedPatterns> cache = new ConcurrentHashMap<>();
+    private final Map<UUID, CachedAccess> cache = new ConcurrentHashMap<>();
 
     /** Pola izin peran orang itu saat ini; kosong untuk pengguna nonaktif atau yang sudah dihapus. */
     public Set<String> patternsOf(OpenOrchestratorPrincipal principal) {
@@ -93,15 +94,28 @@ public class PermissionService implements PermissionChecker {
     }
 
     private Set<String> rolePatterns(OpenOrchestratorPrincipal principal) {
+        return access(principal).patterns();
+    }
+
+    /**
+     * V34: orang ini wajib mengganti sandinya dulu. Hanya pengguna — agent,
+     * executor, dan aplikasi eksternal bukan pemilik sandi.
+     */
+    @Override
+    public boolean mustChangePassword(OpenOrchestratorPrincipal principal) {
+        return principal.kind() == OpenOrchestratorPrincipal.Kind.USER && access(principal).mustChangePassword();
+    }
+
+    private CachedAccess access(OpenOrchestratorPrincipal principal) {
         Instant now = clock.instant();
-        CachedPatterns cached = cache.get(principal.userId());
+        CachedAccess cached = cache.get(principal.userId());
 
-        if (cached != null && cached.expiresAt().isAfter(now)) return cached.patterns();
+        if (cached != null && cached.expiresAt().isAfter(now)) return cached;
 
-        Set<String> patterns = loadPatterns(principal);
-        cache.put(principal.userId(), new CachedPatterns(patterns, now.plus(properties.permissionCache().ttl())));
+        CachedAccess loaded = loadAccess(principal, now.plus(properties.permissionCache().ttl()));
+        cache.put(principal.userId(), loaded);
 
-        return patterns;
+        return loaded;
     }
 
     @Override
@@ -121,13 +135,13 @@ public class PermissionService implements PermissionChecker {
         cache.clear();
     }
 
-    private Set<String> loadPatterns(OpenOrchestratorPrincipal principal) {
+    private CachedAccess loadAccess(OpenOrchestratorPrincipal principal, Instant expiresAt) {
         // Pengguna yang dinonaktifkan tidak kehilangan tokennya — token tidak
         // bisa ditarik kembali — tapi kehilangan semua izinnya sekarang juga.
         return userRepository.findAccess(principal.userId(), principal.tenantId())
                 .filter(UserAccess::active)
-                .map(PermissionService::patternsOfRole)
-                .orElse(Set.of());
+                .map(a -> new CachedAccess(patternsOfRole(a), a.mustChangePassword(), expiresAt))
+                .orElse(new CachedAccess(Set.of(), false, expiresAt));
     }
 
     private static Set<String> patternsOfRole(UserAccess access) {

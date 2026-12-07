@@ -85,5 +85,17 @@ export function getLoginUrl(reason?: "idle"): string {
 export function getSafeReturnPath(next: string | null): string {
   if (!next || !next.startsWith("/") || next.startsWith("//") || next.startsWith("/\\")) return "/";
   if (next === "/login" || next.startsWith("/login?")) return "/";
+  if (next === "/password" || next.startsWith("/password?")) return "/";
   return next;
+}
+
+/**
+ * V34: layar wajib ganti sandi, membawa ?next= ke halaman yang dituju sesudahnya.
+ *
+ * @param next jalur tujuan; tanpa itu, halaman yang sedang dibuka
+ */
+export function getPasswordChangeUrl(next?: string): string {
+  const target = next ?? (typeof window === "undefined" ? "/" : window.location.pathname + window.location.search);
+  const safe = getSafeReturnPath(target);
+  return safe === "/" ? "/password" : `/password?next=${encodeURIComponent(safe)}`;
 }

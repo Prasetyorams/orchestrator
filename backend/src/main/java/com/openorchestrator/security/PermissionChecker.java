@@ -26,6 +26,14 @@ public interface PermissionChecker {
         return isAllowed(principal, permission);
     }
 
+    /**
+     * V34: pemiliknya wajib mengganti sandi dulu — selain profil, ganti sandi,
+     * dan keluar, semua endpoint menolaknya (PermissionInterceptor).
+     */
+    default boolean mustChangePassword(OpenOrchestratorPrincipal principal) {
+        return false;
+    }
+
     /** Melempar 403 kalau peran pemintanya tidak punya izin itu. */
     default void require(OpenOrchestratorPrincipal principal, String permission) {
         if (!isAllowed(principal, permission)) throw denied(permission);

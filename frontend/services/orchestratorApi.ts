@@ -508,6 +508,8 @@ export const OpenOrchestratorApi = {
     /** V19: LOCAL atau AD. */
     authProvider?: "LOCAL" | "AD";
     adUsername?: string;
+    /** V34: hanya akun lokal — wajib ganti sandi saat masuk berikutnya. */
+    mustChangePassword?: boolean;
   }) => post<{ ok: boolean; created: boolean }>("/api/users", body),
   /** Tanpa username: apakah AD dan pencariannya tersedia. */
   adLookup: (username?: string) => get<AdLookup>("/api/users/ad-lookup", username ? { username } : undefined),

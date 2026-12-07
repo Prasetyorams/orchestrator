@@ -762,6 +762,8 @@ export type User = {
   createdBy?: string | null;
   updatedAt?: string | null;
   updatedBy?: string | null;
+  /** V34: akun lokal yang wajib mengganti sandinya saat masuk berikutnya. */
+  mustChangePassword?: boolean;
 };
 
 /** GET /api/auth/methods — cara masuk yang tersedia (V19). */
@@ -1001,4 +1003,6 @@ export type LoginResult = {
   role: string;
   tenantId: string;
   tenantName: string;
+  /** V34: sandi dari pengelola; dasbor meminta sandi baru sebelum apa pun. */
+  mustChangePassword?: boolean;
 };

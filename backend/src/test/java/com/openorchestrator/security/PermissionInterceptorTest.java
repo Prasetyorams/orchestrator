@@ -81,6 +81,21 @@ class PermissionInterceptorTest {
     }
 
     @Test
+    @DisplayName("V34: yang boleh sebelum ganti sandi hanya profil, ganti sandi, keluar, dan sesi — semuanya aturan yang ada")
+    void allowedBeforePasswordChange() {
+        for (PermissionRule rule : PermissionInterceptor.ALLOWED_BEFORE_PASSWORD_CHANGE) {
+            assertTrue(PermissionInterceptor.RULES.contains(rule), "aturan tidak ada: " + rule);
+            assertTrue(rule.pathPattern().startsWith("/api/auth/"), rule.pathPattern());
+        }
+        assertTrue(PermissionInterceptor.ALLOWED_BEFORE_PASSWORD_CHANGE.contains(
+                PermissionInterceptor.findRule(HttpMethod.POST, "/api/auth/password")));
+        assertFalse(PermissionInterceptor.ALLOWED_BEFORE_PASSWORD_CHANGE.contains(
+                PermissionInterceptor.findRule(HttpMethod.PUT, "/api/auth/me")), "mengubah profil menunggu sandi baru");
+        assertFalse(PermissionInterceptor.ALLOWED_BEFORE_PASSWORD_CHANGE.contains(
+                PermissionInterceptor.findRule(HttpMethod.GET, "/api/folders")));
+    }
+
+    @Test
     @DisplayName("setiap endpoint /api punya aturan izin")
     void everyApiEndpointHasRule() throws Exception {
         List<String> endpointsWithoutRule = new ArrayList<>();

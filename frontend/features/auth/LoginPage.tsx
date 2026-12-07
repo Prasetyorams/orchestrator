@@ -8,7 +8,7 @@ import { Logo } from "@/components/layout/Logo";
 import { Button, Card, CardBody } from "@/components/ui/primitives";
 import { startNewSession } from "@/features/session/session";
 import { useT } from "@/lib/i18n";
-import { getSafeReturnPath, setToken } from "@/services/authSession";
+import { getPasswordChangeUrl, getSafeReturnPath, setToken } from "@/services/authSession";
 import { errorText } from "@/services/httpClient";
 import { OpenOrchestratorApi } from "@/services/orchestratorApi";
 
@@ -72,8 +72,9 @@ export function LoginPage() {
       startNewSession();
       // Kembali ke halaman yang tadi meminta masuk — mis. persetujuan Open
       // Assistant — bukan selalu ke Beranda. Dibaca lewat window, sama seperti
-      // halaman lain di dasbor ini.
-      router.push(getSafeReturnPath(new URLSearchParams(window.location.search).get("next")));
+      // halaman lain di dasbor ini. Sandi dari pengelola (V34) diganti dulu.
+      const next = getSafeReturnPath(new URLSearchParams(window.location.search).get("next"));
+      router.push(result.mustChangePassword ? getPasswordChangeUrl(next) : next);
     } catch (e) {
       // Akun lokal: pesannya sengaja tidak membedakan "pengguna tidak ada" dari
       // "sandi salah" — sama seperti di backend, dan karena alasan yang sama.

@@ -42,6 +42,8 @@ export function UserDialog({
   const [email, setEmail] = useState(initial?.email ?? "");
   const [password, setPassword] = useState("");
   const showsRules = !initial || toLocal || password.length > 0;
+  // V34: pengguna lokal baru bawaannya wajib mengganti sandi dari pengelola.
+  const [mustChangePassword, setMustChangePassword] = useState(initial ? !!initial.mustChangePassword : true);
   const [roleName, setRoleName] = useState(initial?.role ?? "Automation User");
   const [active, setActive] = useState(initial?.isActive ?? true);
   const [error, setError] = useState("");
@@ -113,6 +115,7 @@ export function UserDialog({
                 authProvider: method,
                 ...(method === "AD" ? { adUsername: adName.trim() || username.trim() } : {}),
                 ...(method === "LOCAL" && password ? { password: password } : {}),
+                ...(method === "LOCAL" ? { mustChangePassword } : {}),
               });
             }}
           >
@@ -235,6 +238,22 @@ export function UserDialog({
           </LabeledInput>
           {/* Saat menyunting, sandi kosong berarti tidak diganti: syaratnya baru tampil begitu diisi. */}
           {showsRules ? <PasswordRules id="user-password-rules" password={password} username={username} /> : null}
+
+          <label className="mb-3 flex items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={mustChangePassword}
+              onChange={(e) => setMustChangePassword(e.target.checked)}
+              aria-describedby="must-change-password-hint"
+              className="mt-0.5 h-4 w-4 shrink-0 rounded border-line"
+            />
+            <span>
+              {t("Wajib ganti kata sandi saat masuk berikutnya")}
+              <span id="must-change-password-hint" className="mt-0.5 block text-xs text-muted">
+                {t("Sampai diganti, pengguna ini hanya bisa mengganti sandinya di dasbor; Studio dan Open Assistant belum bisa dipakai.")}
+              </span>
+            </span>
+          </label>
         </>
       )}
 

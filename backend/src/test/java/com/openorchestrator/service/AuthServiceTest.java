@@ -269,6 +269,44 @@ class AuthServiceTest {
         assertEquals(1, dashboardDatabase.statementsContaining("INSERT INTO dashboard_sessions").size());
     }
 
+    // ---------- V34: wajib ganti kata sandi ----------
+
+    @Test
+    @DisplayName("V34: wajib ganti sandi → klien selain dasbor ditolak 403 (sesudah sandinya benar); dasbor diberi token bertanda")
+    void mustChangePasswordAtLogin() {
+        users.storeLoginRow(true, Passwords.hash(ADMIN_PASSWORD));
+        users.loginRow.put("mustChangePassword", true);
+
+        ApiException wrong = assertThrows(ApiException.class, () -> authService.login(new LoginRequest("OO_Admin", "salah")));
+        assertEquals(HttpStatus.UNAUTHORIZED, wrong.status(), "sandi salah tetap jawaban yang sama");
+
+        ApiException studio = assertThrows(ApiException.class,
+                () -> authService.login(new LoginRequest("OO_Admin", ADMIN_PASSWORD)));
+        assertEquals(HttpStatus.FORBIDDEN, studio.status());
+        assertEquals("PASSWORD_CHANGE_REQUIRED", studio.errorCode());
+        assertTrue(studio.getMessage().contains("dasbor"));
+        assertFalse(users.loginRecorded, "belum dihitung sebagai masuk");
+
+        LoginResponse dashboard = authService.login(new LoginRequest("OO_Admin", ADMIN_PASSWORD, "dashboard"), "Mozilla/5.0");
+        assertTrue(dashboard.mustChangePassword());
+        assertTrue(jwtService.parsePrincipal(dashboard.token()).isDashboard());
+
+        users.loginRow.put("mustChangePassword", false);
+        assertFalse(authService.login(new LoginRequest("OO_Admin", ADMIN_PASSWORD)).mustChangePassword());
+    }
+
+    @Test
+    @DisplayName("V34: ganti sandi sendiri melepas tanda wajib ganti; sandi lama salah tidak")
+    void changingPasswordClearsTheFlag() {
+        users.storedHash = Passwords.hash("Sementara-1");
+
+        statusOf(() -> authService.changePassword(principal, new ChangePasswordRequest("salah", "Sandi-Baru-123")));
+        assertFalse(users.mustChangeCleared);
+
+        authService.changePassword(principal, new ChangePasswordRequest("Sementara-1", "Sandi-Baru-123"));
+        assertTrue(users.mustChangeCleared);
+    }
+
     // ---------- alat ----------
 
     private static HttpStatus statusOf(Executable action) {
@@ -355,6 +393,13 @@ class AuthServiceTest {
         @Override
         public void updatePasswordHash(UUID userId, String passwordHash) {
             newHash = passwordHash;
+        }
+
+        boolean mustChangeCleared;
+
+        @Override
+        public void clearMustChangePassword(UUID userId) {
+            mustChangeCleared = true;
         }
 
         @Override

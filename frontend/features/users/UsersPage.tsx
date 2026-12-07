@@ -97,7 +97,10 @@ export function UsersPage() {
             {
               title: "Status",
               cells: (u) => (
-                <Badge value={u.isActive ? "AVAILABLE" : "STOPPED"} label={t(u.isActive ? "Aktif" : "Nonaktif")} />
+                <span className="inline-flex flex-wrap items-center gap-1">
+                  <Badge value={u.isActive ? "AVAILABLE" : "STOPPED"} label={t(u.isActive ? "Aktif" : "Nonaktif")} />
+                  {u.mustChangePassword ? <Badge value="PENDING" label={t("Wajib ganti sandi")} /> : null}
+                </span>
               ),
               sortValue: (u) => String(u.isActive),
             },

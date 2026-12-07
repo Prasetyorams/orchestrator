@@ -17,6 +17,7 @@ import org.springframework.web.servlet.HandlerMapping;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.springframework.http.HttpMethod.DELETE;
 import static org.springframework.http.HttpMethod.GET;
@@ -100,6 +101,21 @@ public class PermissionInterceptor implements HandlerInterceptor {
      * dipanggil job — activity yang menyebut folder mencari id-nya di sini.
      */
     static final PermissionRule FOLDER_LIST = signedIn(GET, "/api/folders");
+
+    /**
+     * V34: yang masih boleh dipanggil pengguna yang wajib mengganti sandinya —
+     * membaca profilnya sendiri, mengganti sandi, keluar, dan sesi dasbornya.
+     */
+    static final Set<PermissionRule> ALLOWED_BEFORE_PASSWORD_CHANGE = Set.of(
+            signedIn(GET, "/api/auth/me"),
+            signedIn(POST, "/api/auth/password"),
+            signedIn(POST, "/api/auth/logout"),
+            signedIn(GET, "/api/auth/session"),
+            signedIn(POST, "/api/auth/session/activity"));
+
+    public static final String PASSWORD_CHANGE_REQUIRED = "PASSWORD_CHANGE_REQUIRED";
+    static final String PASSWORD_CHANGE_REQUIRED_MESSAGE =
+            "Ganti kata sandi Anda dulu sebelum memakai Open Orchestrator.";
 
     static final List<PermissionRule> RULES = List.of(
             // --- sesi dan profil ---
@@ -401,6 +417,12 @@ public class PermissionInterceptor implements HandlerInterceptor {
             if (rule.access() == Access.AUTHENTICATED && !GET.matches(request.getMethod())) {
                 throw ApiException.forbidden("Token Open Assistant tidak berlaku untuk endpoint ini. Pakai dasbor.");
             }
+        }
+
+        // V34: sandi yang dibuat pengelola harus diganti pemiliknya dulu. Token
+        // yang sudah ada (mis. pengelola baru memasang tandanya) ikut tertahan.
+        if (!ALLOWED_BEFORE_PASSWORD_CHANGE.contains(rule) && permissionChecker.mustChangePassword(principal)) {
+            throw ApiException.forbidden(PASSWORD_CHANGE_REQUIRED_MESSAGE).withCode(PASSWORD_CHANGE_REQUIRED);
         }
 
         if (principal.isAgent()) {

@@ -11,6 +11,7 @@ import com.openorchestrator.repository.UserRepository;
 import com.openorchestrator.security.OpenOrchestratorPrincipal;
 import com.openorchestrator.security.JwtService;
 import com.openorchestrator.security.PasswordPolicy;
+import com.openorchestrator.security.PermissionInterceptor;
 import com.openorchestrator.security.Passwords;
 import com.openorchestrator.security.PermissionService;
 import lombok.RequiredArgsConstructor;
@@ -43,6 +44,11 @@ public class AuthService {
     static final Pattern EMAIL_PATTERN = Pattern.compile("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
 
     private static final String USER_NO_LONGER_EXISTS = "Pengguna sudah tidak ada.";
+
+    /** V34: errorCode-nya {@link PermissionInterceptor#PASSWORD_CHANGE_REQUIRED}, sama dengan penolakan per permintaan. */
+    static final String PASSWORD_CHANGE_REQUIRED = PermissionInterceptor.PASSWORD_CHANGE_REQUIRED;
+    static final String PASSWORD_CHANGE_REQUIRED_AT_LOGIN =
+            "Kata sandi akun ini harus diganti dulu. Masuk ke dasbor Open Orchestrator untuk menggantinya.";
     private static final String PERMISSIONS_FIELD = "permissions";
 
     private final UserRepository userRepository;
@@ -82,6 +88,15 @@ public class AuthService {
         String storedHash = (String) user.get("passwordHash");
 
         if (!Passwords.verify(request.password(), storedHash)) throw rejected;
+
+        // V34: sandi dari pengelola harus diganti dulu, dan hanya dasbor yang
+        // punya layar untuk itu. Studio dan klien lama mendapat pesan yang jelas
+        // (sesudah sandinya terbukti benar), bukan token yang lalu ditolak di
+        // setiap panggilan. Belum dihitung sebagai masuk.
+        if (Boolean.TRUE.equals(user.get("mustChangePassword"))
+                && !DashboardSessionService.DASHBOARD_CLIENT.equalsIgnoreCase(request.client())) {
+            throw ApiException.forbidden(PASSWORD_CHANGE_REQUIRED_AT_LOGIN).withCode(PASSWORD_CHANGE_REQUIRED);
+        }
 
         UUID userId = Uuids.parseOrNull((String) user.get("id"));
         UUID tenantId = Uuids.parseOrNull((String) user.get("tenantId"));
@@ -131,7 +146,8 @@ public class AuthService {
                 (String) user.get("displayName"),
                 role,
                 tenantId.toString(),
-                (String) user.get("tenantName"));
+                (String) user.get("tenantName"),
+                Boolean.TRUE.equals(user.get("mustChangePassword")));
     }
 
     /**
@@ -204,6 +220,11 @@ public class AuthService {
         }
 
         userRepository.updatePasswordHash(principal.userId(), Passwords.hash(request.newPassword()));
+
+        // V34: sandinya kini hanya diketahui pemiliknya. Berlaku untuk
+        // permintaan berikutnya juga, bukan sesudah ingatan izin kedaluwarsa.
+        userRepository.clearMustChangePassword(principal.userId());
+        permissionService.invalidateCache();
 
         // Sandi baru = semua Open Assistant yang tersambung atas nama orang ini
         // perlu disambungkan lagi, sama seperti di UiPath.

@@ -1,7 +1,7 @@
 import axios, { AxiosError } from "axios";
 import { getActiveLanguage, translate, translateMessage } from "@/lib/language";
 import { saveBlob } from "@/lib/utils";
-import { getLoginUrl, getToken, recordSignOut, setToken } from "@/services/authSession";
+import { getLoginUrl, getPasswordChangeUrl, getToken, recordSignOut, setToken } from "@/services/authSession";
 import type { SignOutReason } from "@/types/api";
 
 /**
@@ -52,6 +52,13 @@ api.interceptors.response.use(
       recordSignOut(reason);
       setToken(null);
       window.location.href = getLoginUrl(reason === "idle" ? "idle" : undefined);
+    }
+    // V34: sandi dari pengelola belum diganti — semua endpoint selain profil,
+    // ganti sandi, dan keluar menolak. Pindah ke layar ganti sandi sekali saja,
+    // dengan ?next= ke halaman yang tadi dituju.
+    if (error.response?.status === 403 && error.response.data?.errorCode === "PASSWORD_CHANGE_REQUIRED"
+        && typeof window !== "undefined" && window.location.pathname !== "/password") {
+      window.location.href = getPasswordChangeUrl();
     }
     return Promise.reject(error);
   },

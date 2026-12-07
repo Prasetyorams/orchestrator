@@ -33,7 +33,7 @@ public class UserRepository {
     public Optional<Map<String, Object>> findForLogin(String username) {
         return database.queryRow("""
                 SELECT u.id, u.username, u.password_hash, u.display_name, u.role, u.is_active, u.auth_provider,
-                       t.id AS tenant_id, t.name AS tenant_name
+                       u.must_change_password, t.id AS tenant_id, t.name AS tenant_name
                   FROM users u
                   JOIN tenants t ON t.id = u.tenant_id
                  WHERE u.username = ?
@@ -55,6 +55,24 @@ public class UserRepository {
     public void updatePasswordHashByUsername(UUID tenantId, String username, String passwordHash) {
         database.update("UPDATE users SET password_hash = ? WHERE tenant_id = ? AND username = ?",
                 passwordHash, tenantId, username);
+    }
+
+    /**
+     * Wajib ganti sandi saat masuk berikutnya (V34) — dipasang atau dilepas pengelola.
+     * Hanya akun lokal: akun Windows AD tidak punya sandi di sini.
+     *
+     * @return 1 kalau nilainya BERUBAH, 0 kalau sudah begitu (atau bukan akun lokal)
+     */
+    public int setMustChangePassword(UUID tenantId, String username, boolean value) {
+        return database.update("""
+                UPDATE users SET must_change_password = ?
+                 WHERE tenant_id = ? AND username = ? AND auth_provider = 'LOCAL' AND must_change_password <> ?
+                """, value, tenantId, username, value);
+    }
+
+    /** Pemiliknya sudah mengganti sandinya sendiri. */
+    public void clearMustChangePassword(UUID userId) {
+        database.update("UPDATE users SET must_change_password = FALSE WHERE id = ?", userId);
     }
 
     // -----------------------------------------------------------------
@@ -97,10 +115,11 @@ public class UserRepository {
         database.update("UPDATE users SET ad_username = ? WHERE id = ? AND auth_provider = 'AD'", adUsername, userId);
     }
 
-    /** Metode masuk dan identitas AD seorang pengguna: authProvider, adUsername, adObjectGuid, isActive. */
+    /** Metode masuk dan identitas AD seorang pengguna: authProvider, adUsername, adObjectGuid, isActive, mustChangePassword. */
     public Optional<Map<String, Object>> findAuthIdentity(UUID tenantId, String username) {
         return database.queryRow("""
-                SELECT auth_provider, ad_username, ad_object_guid, is_active FROM users WHERE tenant_id = ? AND username = ?
+                SELECT auth_provider, ad_username, ad_object_guid, is_active, must_change_password
+                  FROM users WHERE tenant_id = ? AND username = ?
                 """, tenantId, username);
     }
 
@@ -126,7 +145,8 @@ public class UserRepository {
                               String updatedBy) {
         database.update("""
                 UPDATE users
-                   SET auth_provider = 'AD', password_hash = NULL, ad_username = ?, ad_object_guid = ?,
+                   SET auth_provider = 'AD', password_hash = NULL, must_change_password = FALSE,
+                       ad_username = ?, ad_object_guid = ?,
                        ad_directory = ?, ad_linked_at = CASE WHEN CAST(? AS uuid) IS NULL THEN NULL ELSE now() END,
                        updated_at = now(), updated_by = ?
                  WHERE tenant_id = ? AND username = ?
@@ -164,7 +184,7 @@ public class UserRepository {
 
     public Optional<Map<String, Object>> findProfile(UUID userId, UUID tenantId) {
         return database.queryRow("""
-                SELECT u.id, u.username, u.display_name, u.email, u.role, u.is_active,
+                SELECT u.id, u.username, u.display_name, u.email, u.role, u.is_active, u.must_change_password,
                        u.created_at, u.last_login_at, t.name AS tenant_name,
                        t.display_name AS tenant_display_name
                   FROM users u
@@ -199,7 +219,7 @@ public class UserRepository {
      */
     public List<Map<String, Object>> findAll(UUID tenantId) {
         return database.queryRows("""
-                SELECT id, username, display_name, email, role, is_active, created_at, last_login_at,
+                SELECT id, username, display_name, email, role, is_active, must_change_password, created_at, last_login_at,
                        auth_provider, ad_username, ad_object_guid, ad_linked_at, created_by, updated_at, updated_by,
                        (SELECT array_agg(f.name ORDER BY lower(f.name))
                           FROM folder_users fu JOIN folders f ON f.id = fu.folder_id
@@ -282,11 +302,12 @@ public class UserRepository {
      */
     public Optional<UserAccess> findAccess(UUID userId, UUID tenantId) {
         return database.query("""
-                SELECT u.role, u.is_active, r.permissions
+                SELECT u.role, u.is_active, r.permissions, u.must_change_password
                   FROM users u
                   LEFT JOIN roles r ON r.tenant_id = u.tenant_id AND r.name = u.role
                  WHERE u.id = ? AND u.tenant_id = ?
-                """, (rs, rowNumber) -> new UserAccess(rs.getString(1), rs.getBoolean(2), rs.getString(3)),
+                """, (rs, rowNumber) -> new UserAccess(rs.getString(1), rs.getBoolean(2), rs.getString(3),
+                        rs.getBoolean(4)),
                 userId, tenantId).stream().findFirst();
     }
 

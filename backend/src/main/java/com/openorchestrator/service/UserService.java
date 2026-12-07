@@ -152,6 +152,11 @@ public class UserService {
             dashboardSessionService.revokeAllOf(tenantId, request.username(), "password_reset", null);
         }
 
+        // V34: hanya akun lokal (termasuk yang baru dikembalikan dari AD di atas).
+        if (LOCAL.equals(targetProvider) && request.mustChangePassword() != null) {
+            applyMustChangePassword(principal, request.username(), request.mustChangePassword());
+        }
+
         if (!request.isActive()) {
             assistantSignInService.revokeAllOf(tenantId, request.username(), "user_deactivated");
             dashboardSessionService.revokeAllOf(tenantId, request.username(), "user_deactivated", null);
@@ -178,6 +183,21 @@ public class UserService {
         userRepository.insert(tenantId, request.username(), Passwords.hash(request.password()),
                 request.displayName() == null ? request.username() : request.displayName(),
                 request.email(), role, request.isActive(), principal.username());
+
+        if (Boolean.TRUE.equals(request.mustChangePassword())) {
+            applyMustChangePassword(principal, request.username(), true);
+        }
+    }
+
+    /**
+     * V34: wajib (atau tidak lagi wajib) ganti sandi saat masuk berikutnya. Dicatat
+     * di audit hanya kalau nilainya benar-benar berubah. Token yang sudah ada ikut
+     * tertahan di PermissionInterceptor begitu ingatan izinnya dilupakan (save).
+     */
+    private void applyMustChangePassword(OpenOrchestratorPrincipal principal, String username, boolean value) {
+        if (userRepository.setMustChangePassword(principal.tenantId(), username, value) == 1) {
+            audit(principal, value ? "Wajibkan ganti kata sandi" : "Batalkan wajib ganti kata sandi", username, null);
+        }
     }
 
     // -----------------------------------------------------------------

@@ -1178,4 +1178,21 @@ export const JV: Record<string, string> = {
   "Tidak memuat nama pengguna": "Ora ngemot jeneng pangguna",
   terpenuhi: "wis kacukupan",
   "belum terpenuhi": "durung kacukupan",
+
+  // wajib ganti kata sandi (V34)
+  "Wajib ganti kata sandi saat masuk berikutnya": "Kudu ganti tembung sandi nalika mlebu sabanjuré",
+  "Sampai diganti, pengguna ini hanya bisa mengganti sandinya di dasbor; Studio dan Open Assistant belum bisa dipakai.":
+    "Sadurungé diganti, pangguna iki mung bisa ngganti sandiné ing dasbor; Studio lan Open Assistant durung bisa dienggo.",
+  "Wajib ganti sandi": "Kudu ganti sandi",
+  "Ganti kata sandi Anda": "Ganti tembung sandi panjenengan",
+  "Kata sandi akun {0} dibuat oleh pengelola. Ganti dengan kata sandi yang hanya Anda ketahui sebelum melanjutkan.":
+    "Tembung sandi akun {0} digawé pangurus. Gantinen nganggo tembung sandi sing mung panjenengan ngerti sadurungé nerusaké.",
+  "Kata sandi akun ini dibuat oleh pengelola. Ganti dengan kata sandi yang hanya Anda ketahui sebelum melanjutkan.":
+    "Tembung sandi akun iki digawé pangurus. Gantinen nganggo tembung sandi sing mung panjenengan ngerti sadurungé nerusaké.",
+  "Wajibkan ganti kata sandi": "Wajibaké ganti tembung sandi",
+  "Batalkan wajib ganti kata sandi": "Batalaké wajib ganti tembung sandi",
+  "Ganti kata sandi Anda dulu sebelum memakai Open Orchestrator.":
+    "Ganti tembung sandi panjenengan dhisik sadurungé nganggo Open Orchestrator.",
+  "Kata sandi akun ini harus diganti dulu. Masuk ke dasbor Open Orchestrator untuk menggantinya.":
+    "Tembung sandi akun iki kudu diganti dhisik. Mlebua ing dasbor Open Orchestrator kanggo ngganti.",
 };

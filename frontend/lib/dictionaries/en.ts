@@ -1269,6 +1269,19 @@ export const EN: Record<string, string> = {
   "Tidak memuat nama pengguna": "Doesn't contain the username",
   terpenuhi: "met",
   "belum terpenuhi": "not met",
+
+  // wajib ganti kata sandi (V34)
+  "Wajib ganti kata sandi saat masuk berikutnya": "Must change password at next sign-in",
+  "Sampai diganti, pengguna ini hanya bisa mengganti sandinya di dasbor; Studio dan Open Assistant belum bisa dipakai.":
+    "Until then, this user can only change their password in the dashboard; Studio and Open Assistant can't be used yet.",
+  "Wajib ganti sandi": "Must change password",
+  "Ganti kata sandi Anda": "Change your password",
+  "Kata sandi akun {0} dibuat oleh pengelola. Ganti dengan kata sandi yang hanya Anda ketahui sebelum melanjutkan.":
+    "The password for {0} was set by an administrator. Replace it with one only you know before continuing.",
+  "Kata sandi akun ini dibuat oleh pengelola. Ganti dengan kata sandi yang hanya Anda ketahui sebelum melanjutkan.":
+    "This account's password was set by an administrator. Replace it with one only you know before continuing.",
+  "Wajibkan ganti kata sandi": "Require password change",
+  "Batalkan wajib ganti kata sandi": "Cancel required password change",
 };
 
 /**
@@ -1299,6 +1312,9 @@ export const PESAN_EN: Record<string, string> = {
   "Alamat surel tidak sah.": "That email address isn't valid.",
   "Kata sandi saat ini wajib diisi.": "The current password is required.",
   "Kata sandi saat ini salah.": "The current password is wrong.",
+  "Ganti kata sandi Anda dulu sebelum memakai Open Orchestrator.": "Change your password before using Open Orchestrator.",
+  "Kata sandi akun ini harus diganti dulu. Masuk ke dasbor Open Orchestrator untuk menggantinya.":
+    "This account's password must be changed first. Sign in to the Open Orchestrator dashboard to change it.",
 
   // --- galat: proses, paket, pekerjaan ---
   "Nama proses wajib diisi.": "Process name is required.",
