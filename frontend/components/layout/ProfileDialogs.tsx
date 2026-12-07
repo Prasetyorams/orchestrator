@@ -4,8 +4,10 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Laptop } from "lucide-react";
 import { Dialog, inputClass, LabeledInput } from "@/components/ui/Dialog";
+import { PasswordRules } from "@/components/ui/PasswordRules";
 import { Button } from "@/components/ui/primitives";
 import { useT } from "@/lib/i18n";
+import { passwordProblem } from "@/lib/passwordPolicy";
 import { dateTimeOf } from "@/lib/utils";
 import { errorText } from "@/services/httpClient";
 import { OpenOrchestratorApi } from "@/services/orchestratorApi";
@@ -102,7 +104,7 @@ export function ProfileDialog({ initial, onClose }: { initial: Profile; onClose:
   );
 }
 
-export function PasswordDialog({ onClose }: { onClose: () => void }) {
+export function PasswordDialog({ username, onClose }: { username?: string; onClose: () => void }) {
   const { t } = useT();
 
   const [oldPassword, setOldPassword] = useState("");
@@ -127,7 +129,8 @@ export function PasswordDialog({ onClose }: { onClose: () => void }) {
   function send() {
     setError("");
     if (!oldPassword || !newPassword || !repeatedPassword) return setError(t("Semua isian wajib diisi."));
-    if (newPassword.length < 8) return setError(t("Kata sandi baru minimal 8 karakter."));
+    const weakness = passwordProblem(newPassword, username);
+    if (weakness) return setError(t(weakness));
     if (newPassword !== repeatedPassword) return setError(t("Ulangan kata sandi baru tidak sama."));
     if (newPassword === oldPassword) return setError(t("Kata sandi baru harus berbeda dari yang lama."));
 
@@ -184,15 +187,17 @@ export function PasswordDialog({ onClose }: { onClose: () => void }) {
           />
         </LabeledInput>
 
-        <LabeledInput label={t("Kata sandi baru")} hint={t("Minimal 8 karakter.")}>
+        <LabeledInput label={t("Kata sandi baru")}>
           <input
             type="password"
             value={newPassword}
             onChange={(e) => setNewPassword(e.target.value)}
             autoComplete="new-password"
+            aria-describedby="new-password-rules"
             className={inputClass}
           />
         </LabeledInput>
+        <PasswordRules id="new-password-rules" password={newPassword} username={username} />
 
         <LabeledInput label={t("Ulangi kata sandi baru")}>
           <input

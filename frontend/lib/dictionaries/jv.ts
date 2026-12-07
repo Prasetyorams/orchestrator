@@ -151,10 +151,8 @@ export const JV: Record<string, string> = {
   "Kata sandi saat ini": "Tembung sandi saiki",
   "Kata sandi baru": "Tembung sandi anyar",
   "Ulangi kata sandi baru": "Baleni tembung sandi anyar",
-  "Minimal 8 karakter.": "Paling sethithik 8 karakter.",
   "Nama tampilan wajib diisi.": "Jeneng tampilan kudu diisi.",
   "Semua isian wajib diisi.": "Kabèh isian kudu diisi.",
-  "Kata sandi baru minimal 8 karakter.": "Tembung sandi anyar paling sethithik 8 karakter.",
   "Ulangan kata sandi baru tidak sama.": "Tembung sandi anyar sing dibaleni ora padha.",
   "Kata sandi baru harus berbeda dari yang lama.": "Tembung sandi anyar kudu béda karo sing lawas.",
   "Kata sandi berhasil diganti.": "Tembung sandi kasil diganti.",
@@ -245,9 +243,6 @@ export const JV: Record<string, string> = {
   // pengguna
   "Tambah pengguna": "Tambah pangguna",
   "Nama pengguna wajib diisi.": "Jeneng pangguna kudu diisi.",
-  "Pengguna baru butuh kata sandi minimal 6 karakter.":
-    "Pangguna anyar butuh tembung sandi paling sethithik 6 karakter.",
-  "Minimal 6 karakter.": "Paling sethithik 6 karakter.",
   Aktif: "Aktif",
 
   // setelan
@@ -570,7 +565,6 @@ export const JV: Record<string, string> = {
   "belum tertaut": "durung kecanthel",
   "Akun lokal": "Akun lokal",
   "Metode masuk": "Cara mlebu",
-  "Akun yang dikembalikan ke akun lokal butuh kata sandi minimal 6 karakter.": "Akun sing dibalèkaké dadi akun lokal butuh tembung sandi paling sethithik 6 karakter.",
   "Nama pengguna Windows AD": "Jeneng pangguna Windows AD",
   "Cari dulu untuk memastikan akunnya ada; identitasnya (objectGUID) disimpan saat disimpan.": "Golèki dhisik supaya yakin akuné ana; identitasé (objectGUID) disimpen nalika disimpen.",
   "Tanpa akun layanan di server: identitas akun (objectGUID) ditautkan saat orang ini pertama kali masuk dengan akun Windows-nya.": "Tanpa akun layanan ing server: identitas akun (objectGUID) dicanthèlaké nalika wong iki sepisanan mlebu nganggo akun Windows-é.",
@@ -585,7 +579,6 @@ export const JV: Record<string, string> = {
   "Lepas tautan akun Windows AD dari {0}? Sesinya berakhir; akun AD dengan nama itu ditautkan lagi saat masuk berikutnya.": "Copot canthèlan akun Windows AD saka {0}? Sesiné rampung; akun AD kanthi jeneng kuwi dicanthèlaké manèh nalika mlebu sabanjuré.",
   "Lepas tautan AD": "Copot canthèlan AD",
   "Kata sandi Windows tidak pernah disimpan di Open Orchestrator.": "Tembung sandi Windows ora tau disimpen ing Open Orchestrator.",
-  "Wajib: akun ini kembali menjadi akun lokal. Minimal 6 karakter.": "Wajib: akun iki bali dadi akun lokal. Paling sethithik 6 karakter.",
   "Dibuat {0}": "Digawé {0}",
   "oleh {0}": "déning {0}",
   "diubah {0}": "diowahi {0}",
@@ -1169,4 +1162,20 @@ export const JV: Record<string, string> = {
   "Job": "Job",
   "Manual": "Manual",
   "Jadwal lokal": "Jadwal lokal",
+
+  // syarat kata sandi akun lokal
+  "Kata sandi minimal 8 karakter dan harus memuat huruf besar, huruf kecil, angka, dan simbol.": "Tembung sandi paling sethithik 8 karakter lan kudu ngemot aksara gedhé, aksara cilik, angka, lan simbol.",
+  "Kata sandi tidak boleh memuat nama pengguna.": "Tembung sandi ora kena ngemot jeneng pangguna.",
+  "Pengguna baru butuh kata sandi.": "Pangguna anyar butuh tembung sandi.",
+  "Akun yang dikembalikan ke akun lokal butuh kata sandi.": "Akun sing dibalèkaké dadi akun lokal butuh tembung sandi.",
+  "Wajib: akun ini kembali menjadi akun lokal.": "Wajib: akun iki bali dadi akun lokal.",
+  "Syarat kata sandi": "Sarat tembung sandi",
+  "Minimal 8 karakter": "Paling sethithik 8 karakter",
+  "Huruf besar (A–Z)": "Aksara gedhé (A–Z)",
+  "Huruf kecil (a–z)": "Aksara cilik (a–z)",
+  "Angka (0–9)": "Angka (0–9)",
+  "Simbol, mis. ! @ # -": "Simbol, upamané ! @ # -",
+  "Tidak memuat nama pengguna": "Ora ngemot jeneng pangguna",
+  terpenuhi: "wis kacukupan",
+  "belum terpenuhi": "durung kacukupan",
 };

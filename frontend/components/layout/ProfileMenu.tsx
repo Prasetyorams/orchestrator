@@ -103,7 +103,7 @@ export function ProfileMenu({
           nilai yang tersimpan setiap kali, bukan dari ketikan yang ditinggal
           waktu dialog terakhir ditutup. */}
       {dialog === "profile" && me.data ? <ProfileDialog initial={me.data} onClose={closeDialog} /> : null}
-      {dialog === "password" ? <PasswordDialog onClose={closeDialog} /> : null}
+      {dialog === "password" ? <PasswordDialog username={me.data?.username} onClose={closeDialog} /> : null}
       {dialog === "assistant" ? <AssistantDialog onClose={closeDialog} /> : null}
     </div>
   );

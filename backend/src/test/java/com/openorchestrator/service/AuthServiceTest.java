@@ -12,6 +12,7 @@ import com.openorchestrator.repository.SessionSettingsRepository;
 import com.openorchestrator.repository.UserRepository;
 import com.openorchestrator.security.OpenOrchestratorPrincipal;
 import com.openorchestrator.security.JwtService;
+import com.openorchestrator.security.PasswordPolicy;
 import com.openorchestrator.security.Passwords;
 import com.openorchestrator.security.PermissionService;
 import com.openorchestrator.support.RecordingDatabase;
@@ -172,7 +173,7 @@ class AuthServiceTest {
         users.storedHash = Passwords.hash("sandi-lama-benar");
 
         assertEquals(HttpStatus.BAD_REQUEST, statusOf(() ->
-                authService.changePassword(principal, new ChangePasswordRequest("tebakan-salah", "sandi-baru-123"))));
+                authService.changePassword(principal, new ChangePasswordRequest("tebakan-salah", "Sandi-Baru-123"))));
 
         assertNull(users.newHash);
     }
@@ -183,9 +184,37 @@ class AuthServiceTest {
         users.storedHash = Passwords.hash("sandi-lama-benar");
 
         assertEquals("OK", authService.changePassword(principal,
-                new ChangePasswordRequest("sandi-lama-benar", "sandi-baru-123")).status());
+                new ChangePasswordRequest("sandi-lama-benar", "Sandi-Baru-123")).status());
 
-        assertTrue(Passwords.verify("sandi-baru-123", users.newHash));
+        assertTrue(Passwords.verify("Sandi-Baru-123", users.newHash));
+    }
+
+    @Test
+    @DisplayName("sandi baru yang lemah, memuat nama pengguna, atau sama dengan yang lama ditolak 400 tanpa mengganti hash")
+    void weakNewPasswordIsRejected() {
+        users.storedHash = Passwords.hash("Sandi-Lama-1");
+
+        ApiException weak = assertThrows(ApiException.class,
+                () -> authService.changePassword(principal, new ChangePasswordRequest("Sandi-Lama-1", "sandibaru123")));
+        assertEquals(HttpStatus.BAD_REQUEST, weak.status());
+        assertEquals(PasswordPolicy.REQUIREMENTS, weak.getMessage());
+        assertEquals(PasswordPolicy.ERROR_CODE, weak.errorCode());
+
+        ApiException named = assertThrows(ApiException.class,
+                () -> authService.changePassword(principal, new ChangePasswordRequest("Sandi-Lama-1", "Oo_admin-2026")));
+        assertEquals(PasswordPolicy.CONTAINS_USERNAME, named.getMessage());
+
+        ApiException same = assertThrows(ApiException.class,
+                () -> authService.changePassword(principal, new ChangePasswordRequest("Sandi-Lama-1", "Sandi-Lama-1")));
+        assertEquals("Kata sandi baru harus berbeda dari yang lama.", same.getMessage());
+
+        // Sandi lama salah: jawabannya tetap "salah", bukan aturan sandi baru.
+        ApiException wrong = assertThrows(ApiException.class,
+                () -> authService.changePassword(principal, new ChangePasswordRequest("tebakan", "lemah")));
+        assertEquals("Kata sandi saat ini salah.", wrong.getMessage());
+
+        assertNull(users.newHash);
+        assertTrue(assistantDatabase.statementsContaining("UPDATE assistant_sessions").isEmpty());
     }
 
     @Test
@@ -193,10 +222,10 @@ class AuthServiceTest {
     void passwordChangeRevokesAssistantSessions() {
         users.storedHash = Passwords.hash("sandi-lama-benar");
 
-        statusOf(() -> authService.changePassword(principal, new ChangePasswordRequest("salah", "sandi-baru-123")));
+        statusOf(() -> authService.changePassword(principal, new ChangePasswordRequest("salah", "Sandi-Baru-123")));
         assertTrue(assistantDatabase.statementsContaining("UPDATE assistant_sessions").isEmpty());
 
-        authService.changePassword(principal, new ChangePasswordRequest("sandi-lama-benar", "sandi-baru-123"));
+        authService.changePassword(principal, new ChangePasswordRequest("sandi-lama-benar", "Sandi-Baru-123"));
 
         assertEquals(1, assistantDatabase.statementsContaining("UPDATE assistant_sessions SET revoked_at").size());
         assertEquals("password_changed", assistantDatabase.lastArguments().getFirst());
@@ -217,7 +246,7 @@ class AuthServiceTest {
 
         users.provider = "AD";
         ApiException change = assertThrows(ApiException.class,
-                () -> authService.changePassword(principal, new ChangePasswordRequest("apa-saja", "sandi-baru-123")));
+                () -> authService.changePassword(principal, new ChangePasswordRequest("apa-saja", "Sandi-Baru-123")));
         assertEquals(HttpStatus.BAD_REQUEST, change.status());
         assertTrue(change.getMessage().contains("diganti di Windows"));
         assertEquals(null, users.newHash);

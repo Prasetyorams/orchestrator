@@ -9,6 +9,7 @@ import com.openorchestrator.model.RoleNames;
 import com.openorchestrator.repository.FolderRepository;
 import com.openorchestrator.repository.UserRepository;
 import com.openorchestrator.security.OpenOrchestratorPrincipal;
+import com.openorchestrator.security.PasswordPolicy;
 import com.openorchestrator.security.Passwords;
 import com.openorchestrator.security.PermissionService;
 import com.openorchestrator.security.Permissions;
@@ -35,9 +36,6 @@ public class UserService {
     static final String LOCAL = "LOCAL";
     static final String AD = "AD";
     static final String AUDIT_COMPONENT = "Pengguna";
-
-    /** Panjang minimal kata sandi yang diisikan pengelola pengguna. */
-    static final int MIN_PASSWORD_LENGTH = 6;
 
     private static final String LAST_ADMINISTRATOR = "Ini satu-satunya Administrator yang tersisa.";
 
@@ -114,6 +112,17 @@ public class UserService {
             throw ApiException.badRequest(LAST_ADMINISTRATOR);
         }
 
+        // Kata sandi hanya diganti kalau memang dikirim. Tanpa syarat ini,
+        // menyunting alamat surel akan diam-diam mengosongkan sandinya —
+        // dan yang bersangkutan baru tahu saat gagal masuk besok pagi.
+        // (Akun yang baru dikembalikan ke akun lokal mendapat sandinya di applyIdentity.)
+        // Syaratnya diperiksa SEBELUM apa pun disimpan atau dicatat di audit.
+        boolean resetsPassword = request.password() != null
+                && LOCAL.equals(targetProvider) && LOCAL.equals(currentProvider);
+        if (resetsPassword) {
+            PasswordPolicy.require(request.password(), request.username());
+        }
+
         boolean identityChanged = applyIdentity(principal, request, identity, currentProvider, targetProvider);
 
         userRepository.update(tenantId, request.username(), request.displayName(), request.email(), newRole,
@@ -133,15 +142,7 @@ public class UserService {
             dashboardSessionService.revokeAllOf(tenantId, request.username(), "identity_changed", null);
         }
 
-        // Kata sandi hanya diganti kalau memang dikirim. Tanpa syarat ini,
-        // menyunting alamat surel akan diam-diam mengosongkan sandinya —
-        // dan yang bersangkutan baru tahu saat gagal masuk besok pagi.
-        // (Akun yang baru dikembalikan ke akun lokal sudah mendapat sandinya.)
-        if (request.password() != null && LOCAL.equals(targetProvider) && LOCAL.equals(currentProvider)) {
-            if (request.password().length() < MIN_PASSWORD_LENGTH) {
-                throw ApiException.badRequest("Kata sandi minimal " + MIN_PASSWORD_LENGTH + " karakter.");
-            }
-
+        if (resetsPassword) {
             userRepository.updatePasswordHashByUsername(tenantId, request.username(),
                     Passwords.hash(request.password()));
 
@@ -169,10 +170,10 @@ public class UserService {
             return;
         }
 
-        if (request.password() == null || request.password().length() < MIN_PASSWORD_LENGTH) {
-            throw ApiException.badRequest(
-                    "Pengguna baru butuh kata sandi minimal " + MIN_PASSWORD_LENGTH + " karakter.");
+        if (request.password() == null) {
+            throw ApiException.badRequest("Pengguna baru butuh kata sandi.");
         }
+        PasswordPolicy.require(request.password(), request.username());
 
         userRepository.insert(tenantId, request.username(), Passwords.hash(request.password()),
                 request.displayName() == null ? request.username() : request.displayName(),
@@ -200,10 +201,10 @@ public class UserService {
         if (LOCAL.equals(targetProvider)) {
             if (!AD.equals(currentProvider)) return false;
 
-            if (request.password() == null || request.password().length() < MIN_PASSWORD_LENGTH) {
-                throw ApiException.badRequest("Akun yang dikembalikan ke akun lokal butuh kata sandi minimal "
-                        + MIN_PASSWORD_LENGTH + " karakter.");
+            if (request.password() == null) {
+                throw ApiException.badRequest("Akun yang dikembalikan ke akun lokal butuh kata sandi.");
             }
+            PasswordPolicy.require(request.password(), username);
             userRepository.setLocalIdentity(tenantId, username, Passwords.hash(request.password()), principal.username());
             audit(principal, "Ubah metode masuk ke akun lokal", username, "tautan Windows AD "
                     + identity.get("adUsername") + " dilepas");

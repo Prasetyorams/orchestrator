@@ -153,10 +153,8 @@ export const EN: Record<string, string> = {
   "Kata sandi saat ini": "Current password",
   "Kata sandi baru": "New password",
   "Ulangi kata sandi baru": "Confirm new password",
-  "Minimal 8 karakter.": "At least 8 characters.",
   "Nama tampilan wajib diisi.": "Display name is required.",
   "Semua isian wajib diisi.": "All fields are required.",
-  "Kata sandi baru minimal 8 karakter.": "The new password must be at least 8 characters.",
   "Ulangan kata sandi baru tidak sama.": "The new passwords don't match.",
   "Kata sandi baru harus berbeda dari yang lama.": "The new password must differ from the current one.",
   "Kata sandi berhasil diganti.": "Your password has been changed.",
@@ -246,9 +244,6 @@ export const EN: Record<string, string> = {
   // pengguna
   "Tambah pengguna": "Add user",
   "Nama pengguna wajib diisi.": "Username is required.",
-  "Pengguna baru butuh kata sandi minimal 6 karakter.":
-    "A new user needs a password of at least 6 characters.",
-  "Minimal 6 karakter.": "At least 6 characters.",
   Aktif: "Active",
 
   // setelan
@@ -568,7 +563,6 @@ export const EN: Record<string, string> = {
   "belum tertaut": "not linked yet",
   "Akun lokal": "Local account",
   "Metode masuk": "Sign-in method",
-  "Akun yang dikembalikan ke akun lokal butuh kata sandi minimal 6 karakter.": "An account switched back to a local account needs a password of at least 6 characters.",
   "Nama pengguna Windows AD": "Windows AD username",
   "Cari dulu untuk memastikan akunnya ada; identitasnya (objectGUID) disimpan saat disimpan.": "Look it up first to make sure the account exists; its identity (objectGUID) is stored when you save.",
   "Tanpa akun layanan di server: identitas akun (objectGUID) ditautkan saat orang ini pertama kali masuk dengan akun Windows-nya.": "No service account on the server: the account's identity (objectGUID) is linked the first time this person signs in with their Windows account.",
@@ -583,7 +577,6 @@ export const EN: Record<string, string> = {
   "Lepas tautan akun Windows AD dari {0}? Sesinya berakhir; akun AD dengan nama itu ditautkan lagi saat masuk berikutnya.": "Unlink the Windows AD account from {0}? Their sessions end; the AD account with that name is linked again at the next sign-in.",
   "Lepas tautan AD": "Unlink AD",
   "Kata sandi Windows tidak pernah disimpan di Open Orchestrator.": "Windows passwords are never stored in Open Orchestrator.",
-  "Wajib: akun ini kembali menjadi akun lokal. Minimal 6 karakter.": "Required: this account becomes a local account again. At least 6 characters.",
   "Dibuat {0}": "Created {0}",
   "oleh {0}": "by {0}",
   "diubah {0}": "changed {0}",
@@ -1260,6 +1253,22 @@ export const EN: Record<string, string> = {
   "Robot untuk batas berisiko": "Necessary robots (risk SLA)",
   "Robot untuk SLA": "Necessary robots (SLA)",
   "Belum ada antrean dengan SLA. Atur SLA-nya di menu Queues.": "No queues with an SLA yet. Set one in the Queues menu.",
+
+  // syarat kata sandi akun lokal
+  "Kata sandi minimal 8 karakter dan harus memuat huruf besar, huruf kecil, angka, dan simbol.": "The password must be at least 8 characters and contain an uppercase letter, a lowercase letter, a number, and a symbol.",
+  "Kata sandi tidak boleh memuat nama pengguna.": "The password must not contain the username.",
+  "Pengguna baru butuh kata sandi.": "A new user needs a password.",
+  "Akun yang dikembalikan ke akun lokal butuh kata sandi.": "An account switched back to a local account needs a password.",
+  "Wajib: akun ini kembali menjadi akun lokal.": "Required: this account becomes a local account again.",
+  "Syarat kata sandi": "Password requirements",
+  "Minimal 8 karakter": "At least 8 characters",
+  "Huruf besar (A–Z)": "An uppercase letter (A–Z)",
+  "Huruf kecil (a–z)": "A lowercase letter (a–z)",
+  "Angka (0–9)": "A number (0–9)",
+  "Simbol, mis. ! @ # -": "A symbol, e.g. ! @ # -",
+  "Tidak memuat nama pengguna": "Doesn't contain the username",
+  terpenuhi: "met",
+  "belum terpenuhi": "not met",
 };
 
 /**
@@ -1282,7 +1291,6 @@ export const PESAN_EN: Record<string, string> = {
 
   // --- galat: masuk, pengguna, profil ---
   "Pengguna sudah tidak ada.": "This user no longer exists.",
-  "Kata sandi minimal 6 karakter.": "The password must be at least 6 characters.",
   "Tidak bisa menghapus akun yang sedang dipakai.": "You can't delete the account you're signed in with.",
   "Ini satu-satunya Administrator yang tersisa.": "This is the only Administrator left.",
   "Pengguna tidak ada.": "User not found.",
@@ -1748,7 +1756,6 @@ export const PESAN_EN: Record<string, string> = {
   "Windows AD tidak dapat dihubungi untuk mencari akun. Coba lagi nanti.": "Windows AD can't be reached to look up the account. Try again later.",
   "Akun Windows AD '{0}' dinonaktifkan di direktori.": "Windows AD account '{0}' is disabled in the directory.",
   "Akun Windows AD '{0}' sudah dipakai pengguna '{1}'.": "Windows AD account '{0}' is already used by user '{1}'.",
-  "Akun yang dikembalikan ke akun lokal butuh kata sandi minimal {0} karakter.": "An account switched back to a local account needs a password of at least {0} characters.",
   "Pengguna ini bukan akun Windows AD.": "This user isn't a Windows AD account.",
   "Pengguna ini belum tertaut ke akun Windows AD.": "This user isn't linked to a Windows AD account yet.",
   "Metode masuk tidak dikenal: '{0}'. Pilih LOCAL atau AD.": "Unknown sign-in method: '{0}'. Choose LOCAL or AD.",

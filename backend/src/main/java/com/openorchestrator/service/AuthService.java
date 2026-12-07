@@ -10,6 +10,7 @@ import com.openorchestrator.dto.response.StatusResponse;
 import com.openorchestrator.repository.UserRepository;
 import com.openorchestrator.security.OpenOrchestratorPrincipal;
 import com.openorchestrator.security.JwtService;
+import com.openorchestrator.security.PasswordPolicy;
 import com.openorchestrator.security.Passwords;
 import com.openorchestrator.security.PermissionService;
 import lombok.RequiredArgsConstructor;
@@ -193,6 +194,13 @@ public class AuthService {
 
         if (!Passwords.verify(request.currentPassword(), storedHash)) {
             throw ApiException.badRequest("Kata sandi saat ini salah.");
+        }
+
+        // Diperiksa sesudah sandi lamanya terbukti: pemegang token curian tidak
+        // perlu tahu apa pun tentang akun ini, termasuk aturan sandinya.
+        PasswordPolicy.require(request.newPassword(), principal.username());
+        if (request.newPassword().equals(request.currentPassword())) {
+            throw ApiException.badRequest("Kata sandi baru harus berbeda dari yang lama.");
         }
 
         userRepository.updatePasswordHash(principal.userId(), Passwords.hash(request.newPassword()));

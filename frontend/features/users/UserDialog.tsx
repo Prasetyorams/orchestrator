@@ -4,8 +4,10 @@ import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Search } from "lucide-react";
 import { Dialog, inputClass, LabeledInput } from "@/components/ui/Dialog";
+import { PasswordRules } from "@/components/ui/PasswordRules";
 import { Button, ErrorNotice } from "@/components/ui/primitives";
 import { useT } from "@/lib/i18n";
+import { passwordProblem } from "@/lib/passwordPolicy";
 import { dateTimeOf } from "@/lib/utils";
 import { errorText } from "@/services/httpClient";
 import { OpenOrchestratorApi } from "@/services/orchestratorApi";
@@ -39,6 +41,7 @@ export function UserDialog({
   const [displayName, setDisplayName] = useState(initial?.displayName ?? "");
   const [email, setEmail] = useState(initial?.email ?? "");
   const [password, setPassword] = useState("");
+  const showsRules = !initial || toLocal || password.length > 0;
   const [roleName, setRoleName] = useState(initial?.role ?? "Automation User");
   const [active, setActive] = useState(initial?.isActive ?? true);
   const [error, setError] = useState("");
@@ -89,11 +92,13 @@ export function UserDialog({
             disabled={save.isPending}
             onClick={() => {
               if (!username.trim()) return setError(t("Nama pengguna wajib diisi."));
-              if (method === "LOCAL" && (!initial || toLocal) && password.length < 6) {
+              if (method === "LOCAL" && (!initial || toLocal) && !password) {
                 return setError(toLocal
-                  ? t("Akun yang dikembalikan ke akun lokal butuh kata sandi minimal 6 karakter.")
-                  : t("Pengguna baru butuh kata sandi minimal 6 karakter."));
+                  ? t("Akun yang dikembalikan ke akun lokal butuh kata sandi.")
+                  : t("Pengguna baru butuh kata sandi."));
               }
+              const weakness = method === "LOCAL" && password ? passwordProblem(password, username) : null;
+              if (weakness) return setError(t(weakness));
 
               // Kata sandi kosong TIDAK dikirim. Server memakai syarat "hanya
               // kalau dikirim", jadi menyunting surel tidak akan mengosongkan
@@ -212,20 +217,25 @@ export function UserDialog({
           <p className="mt-2 text-xs text-muted">{t("Kata sandi Windows tidak pernah disimpan di Open Orchestrator.")}</p>
         </div>
       ) : (
-        <LabeledInput
-          label={t("Kata sandi")}
-          hint={toLocal
-            ? t("Wajib: akun ini kembali menjadi akun lokal. Minimal 6 karakter.")
-            : initial ? t("Kosongkan kalau tidak ingin menggantinya.") : t("Minimal 6 karakter.")}
-        >
-          <input
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            autoComplete="new-password"
-            className={inputClass}
-          />
-        </LabeledInput>
+        <>
+          <LabeledInput
+            label={t("Kata sandi")}
+            hint={toLocal
+              ? t("Wajib: akun ini kembali menjadi akun lokal.")
+              : initial ? t("Kosongkan kalau tidak ingin menggantinya.") : undefined}
+          >
+            <input
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              autoComplete="new-password"
+              aria-describedby={showsRules ? "user-password-rules" : undefined}
+              className={inputClass}
+            />
+          </LabeledInput>
+          {/* Saat menyunting, sandi kosong berarti tidak diganti: syaratnya baru tampil begitu diisi. */}
+          {showsRules ? <PasswordRules id="user-password-rules" password={password} username={username} /> : null}
+        </>
       )}
 
       <LabeledInput label={t("Peran")} hint={t("Izin setiap peran diatur di tab Peran.")}>

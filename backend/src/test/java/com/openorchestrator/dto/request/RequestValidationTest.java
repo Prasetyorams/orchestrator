@@ -1,6 +1,7 @@
 package com.openorchestrator.dto.request;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.openorchestrator.security.PasswordPolicy;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
@@ -68,14 +69,14 @@ class RequestValidationTest {
     }
 
     @Test
-    @DisplayName("kata sandi saat ini wajib; kata sandi baru minimal 8 karakter; spasi tidak dipangkas")
+    @DisplayName("kata sandi saat ini dan baru wajib; syarat sandi baru diperiksa layanan; spasi tidak dipangkas")
     void changePassword() {
         assertEquals(List.of("Kata sandi saat ini wajib diisi."),
-                violationsOf(new ChangePasswordRequest("", "sandi-baru-123")));
-        assertEquals(List.of("Kata sandi baru minimal 8 karakter."),
-                violationsOf(new ChangePasswordRequest("lama", "pendek")));
-        assertEquals(List.of("Kata sandi baru minimal 8 karakter."),
+                violationsOf(new ChangePasswordRequest("", "Sandi-Baru-123")));
+        assertEquals(List.of(PasswordPolicy.REQUIREMENTS),
                 violationsOf(new ChangePasswordRequest("lama", null)));
+        // Sandi lemah lolos di sini; AuthService yang menolaknya (butuh nama penggunanya).
+        assertTrue(violationsOf(new ChangePasswordRequest("lama", "pendek")).isEmpty());
 
         assertEquals(" spasi di tepi ", new ChangePasswordRequest(" spasi di tepi ", "x".repeat(8)).currentPassword());
     }
