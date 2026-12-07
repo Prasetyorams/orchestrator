@@ -746,7 +746,10 @@ export type User = {
   username: string;
   displayName: string;
   email: string | null;
+  /** Peran utama (Administrator kalau dipegang) — satu nama, untuk klien lama. */
   role: string;
+  /** V35: semua peran pengguna; yang pertama sama dengan role. Izinnya digabung. */
+  roles?: string[];
   isActive: boolean;
   createdAt: string;
   lastLoginAt: string | null;
@@ -885,7 +888,7 @@ export type ManagedFolder = FolderNode & {
 
 export type FolderMembers = {
   folder: FolderNode;
-  users: { id: string; username: string; displayName: string; role: string; isActive: boolean; assignedAt: string }[];
+  users: { id: string; username: string; displayName: string; role: string; roles?: string[]; isActive: boolean; assignedAt: string }[];
   robots: {
     id: string;
     name: string;
@@ -1005,4 +1008,6 @@ export type LoginResult = {
   tenantName: string;
   /** V34: sandi dari pengelola; dasbor meminta sandi baru sebelum apa pun. */
   mustChangePassword?: boolean;
+  /** V35: semua peran; role = yang pertama. */
+  roles?: string[];
 };

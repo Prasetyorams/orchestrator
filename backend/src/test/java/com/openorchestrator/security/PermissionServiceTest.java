@@ -12,6 +12,7 @@ import org.springframework.http.HttpStatus;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -44,6 +45,22 @@ class PermissionServiceTest {
     }
 
     @Test
+    @DisplayName("beberapa peran (V35): izinnya digabung; Administrator di antaranya berarti semuanya")
+    void multipleRolesAreCombined() {
+        OpenOrchestratorPrincipal principal = principalWithTokenRole("Auditor");
+        PermissionService combined = serviceReading(new FakeUserRepository(
+                List.of("Auditor", "Penerbit"), true, "*.read,packages.create"));
+
+        assertTrue(combined.isAllowed(principal, "jobs.read"));
+        assertTrue(combined.isAllowed(principal, "packages.create"));
+        assertFalse(combined.isAllowed(principal, "jobs.create"));
+
+        PermissionService withAdministrator = serviceReading(new FakeUserRepository(
+                List.of("Administrator", "Auditor"), true, "*.read"));
+        assertEquals(Set.of("*"), withAdministrator.patternsOf(principal));
+    }
+
+    @Test
     @DisplayName("izin mengikuti peran SAAT INI di basis data, bukan peran di token")
     void followsCurrentRoleNotToken() {
         PermissionService permissions = serviceReading(new FakeUserRepository("Auditor", true, "*.read"));
@@ -60,7 +77,7 @@ class PermissionServiceTest {
     void inactiveOrDeletedUserHasNothing() {
         assertTrue(serviceReading(new FakeUserRepository("Administrator", false, "*"))
                 .patternsOf(principalWithTokenRole("Administrator")).isEmpty());
-        assertTrue(serviceReading(new FakeUserRepository(null, true, null))
+        assertTrue(serviceReading(new FakeUserRepository((String) null, true, null))
                 .patternsOf(principalWithTokenRole("Robot")).isEmpty());
     }
 
@@ -160,14 +177,18 @@ class PermissionServiceTest {
     /** Satu baris users ⨝ roles, tanpa basis data. */
     private static final class FakeUserRepository extends UserRepository {
 
-        final String role;
+        final List<String> roles;
         final boolean active;
         String permissions;
         int reads;
 
         FakeUserRepository(String role, boolean active, String permissions) {
+            this(role == null ? null : List.of(role), active, permissions);
+        }
+
+        FakeUserRepository(List<String> roles, boolean active, String permissions) {
             super(null);
-            this.role = role;
+            this.roles = roles;
             this.active = active;
             this.permissions = permissions;
         }
@@ -175,7 +196,7 @@ class PermissionServiceTest {
         @Override
         public Optional<UserAccess> findAccess(UUID userId, UUID tenantId) {
             reads++;
-            return role == null ? Optional.empty() : Optional.of(new UserAccess(role, active, permissions));
+            return roles == null ? Optional.empty() : Optional.of(new UserAccess(roles, active, permissions, false));
         }
     }
 }

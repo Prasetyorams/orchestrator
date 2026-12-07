@@ -275,7 +275,7 @@ public class FolderRepository {
 
     public List<Map<String, Object>> findAssignedUsers(UUID tenantId, UUID folderId) {
         return database.queryRows("""
-                SELECT u.id, u.username, u.display_name, u.role, u.is_active, fu.created_at AS assigned_at
+                SELECT u.id, u.username, u.display_name, u.role, u.roles, u.is_active, fu.created_at AS assigned_at
                   FROM folder_users fu
                   JOIN users u ON u.id = fu.user_id
                  WHERE fu.tenant_id = ? AND fu.folder_id = ?

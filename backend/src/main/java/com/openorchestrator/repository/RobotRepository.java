@@ -229,14 +229,16 @@ public class RobotRepository {
                        COALESCE(bound.name, r.machine_name) AS machine_name,
                        r.machine_id IS NOT NULL AS agent_robot,
                        u.id IS NOT NULL AS user_found, u.display_name AS user_display_name,
-                       u.is_active AS user_active, u.role AS user_role, ro.permissions AS role_permissions
+                       u.is_active AS user_active, u.roles AS user_roles,
+                       (SELECT string_agg(ro.permissions, ',')
+                          FROM roles ro
+                         WHERE ro.tenant_id = r.tenant_id AND ro.name = ANY (u.roles)) AS role_permissions
                   FROM (SELECT id, tenant_id, name, type, username, machine_id, machine_name, last_heartbeat_at,
                                %s
                           FROM robots WHERE tenant_id = ?) r
                   JOIN folder_robots fr ON fr.robot_id = r.id AND fr.folder_id = ?
                   LEFT JOIN machines bound ON bound.id = r.machine_id
                   LEFT JOIN users u ON u.tenant_id = r.tenant_id AND u.username = r.username
-                  LEFT JOIN roles ro ON ro.tenant_id = r.tenant_id AND ro.name = u.role
                  ORDER BY r.name
                 """.formatted(statusColumn), tenantId, folderId);
     }

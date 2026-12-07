@@ -6,6 +6,7 @@ import { Search } from "lucide-react";
 import { Dialog, inputClass, LabeledInput } from "@/components/ui/Dialog";
 import { PasswordRules } from "@/components/ui/PasswordRules";
 import { Button, ErrorNotice } from "@/components/ui/primitives";
+import { rolesOf } from "@/components/ui/RoleBadges";
 import { useT } from "@/lib/i18n";
 import { passwordProblem } from "@/lib/passwordPolicy";
 import { dateTimeOf } from "@/lib/utils";
@@ -44,9 +45,13 @@ export function UserDialog({
   const showsRules = !initial || toLocal || password.length > 0;
   // V34: pengguna lokal baru bawaannya wajib mengganti sandi dari pengelola.
   const [mustChangePassword, setMustChangePassword] = useState(initial ? !!initial.mustChangePassword : true);
-  const [roleName, setRoleName] = useState(initial?.role ?? "Automation User");
+  // V35: seseorang bisa memegang beberapa peran; izinnya digabung.
+  const [roleNames, setRoleNames] = useState<string[]>(initial ? rolesOf(initial) : ["Automation User"]);
   const [active, setActive] = useState(initial?.isActive ?? true);
   const [error, setError] = useState("");
+  // Peran yang sudah terhapus tetap ditampilkan untuk pengguna yang masih
+  // memegangnya, supaya pilihannya tidak diam-diam berganti.
+  const roleChoices = [...role, ...roleNames.filter((p) => !role.includes(p))];
 
   const save = useMutation({
     mutationFn: OpenOrchestratorApi.saveUser,
@@ -101,6 +106,7 @@ export function UserDialog({
               }
               const weakness = method === "LOCAL" && password ? passwordProblem(password, username) : null;
               if (weakness) return setError(t(weakness));
+              if (roleNames.length === 0) return setError(t("Pilih paling sedikit satu peran."));
 
               // Kata sandi kosong TIDAK dikirim. Server memakai syarat "hanya
               // kalau dikirim", jadi menyunting surel tidak akan mengosongkan
@@ -110,7 +116,9 @@ export function UserDialog({
                 username: username.trim(),
                 displayName: displayName || undefined,
                 email: email || undefined,
-                role: roleName,
+                // Urutan daftar di bawah; server menaruh Administrator di depan
+                // sebagai peran utama.
+                roles: roleChoices.filter((p) => roleNames.includes(p)),
                 isActive: active,
                 authProvider: method,
                 ...(method === "AD" ? { adUsername: adName.trim() || username.trim() } : {}),
@@ -257,15 +265,27 @@ export function UserDialog({
         </>
       )}
 
-      <LabeledInput label={t("Peran")} hint={t("Izin setiap peran diatur di tab Peran.")}>
-        <select value={roleName} onChange={(e) => setRoleName(e.target.value)} className={inputClass}>
-          {/* Peran yang sudah terhapus tetap ditampilkan untuk pengguna yang
-              masih memegangnya, supaya pilihannya tidak diam-diam berganti. */}
-          {(role.includes(roleName) ? role : [roleName, ...role]).map((p) => (
-            <option key={p}>{p}</option>
+      <fieldset className="mb-3">
+        <legend className="mb-1 block text-xs font-medium text-muted">{t("Peran")}</legend>
+        <div className="thin-scroll max-h-44 space-y-1 overflow-y-auto rounded-lg border border-line px-3 py-2">
+          {roleChoices.map((p) => (
+            <label key={p} className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={roleNames.includes(p)}
+                onChange={(e) =>
+                  setRoleNames((current) => (e.target.checked ? [...current, p] : current.filter((x) => x !== p)))
+                }
+                className="h-4 w-4 shrink-0 rounded border-line"
+              />
+              {p}
+            </label>
           ))}
-        </select>
-      </LabeledInput>
+        </div>
+        <span className="mt-1 block text-xs text-muted">
+          {t("Bisa lebih dari satu; izinnya digabung. Izin setiap peran diatur di tab Peran.")}
+        </span>
+      </fieldset>
 
       <label className="flex items-center gap-2 text-sm">
         <input

@@ -230,14 +230,15 @@ public class StartJobOptionsService {
     /**
      * Robot Robot Agent masuk dengan machine key, jadi tidak bergantung pada
      * akun siapa pun. Robot lain mengambil job dengan akun yang ia pakai masuk:
-     * akun itu harus aktif dan boleh {@code jobs.update}. Robot yang akunnya
-     * belum diketahui — belum pernah berdenyut — diberi kesempatan.
+     * akun itu harus aktif dan boleh {@code jobs.update} lewat salah satu
+     * perannya (V35). Robot yang akunnya belum diketahui — belum pernah
+     * berdenyut — diberi kesempatan.
      */
     private static boolean canClaim(Map<String, Object> robot) {
         if (Boolean.TRUE.equals(robot.get("agentRobot")) || robot.get("username") == null) return true;
         if (!Boolean.TRUE.equals(robot.get("userFound")) || !Boolean.TRUE.equals(robot.get("userActive"))) return false;
 
-        return RoleNames.ADMINISTRATOR.equals(robot.get("userRole"))
+        return RoleNames.listOf(robot.get("userRoles"), null).contains(RoleNames.ADMINISTRATOR)
                 || PermissionCatalog.matches(PermissionCatalog.parsePatterns((String) robot.get("rolePermissions")),
                 CLAIM_PERMISSION);
     }

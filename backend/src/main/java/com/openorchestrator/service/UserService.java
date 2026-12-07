@@ -21,6 +21,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -38,6 +39,7 @@ public class UserService {
     static final String AUDIT_COMPONENT = "Pengguna";
 
     private static final String LAST_ADMINISTRATOR = "Ini satu-satunya Administrator yang tersisa.";
+    static final String NO_ROLE = "Pilih paling sedikit satu peran.";
 
     private final UserRepository userRepository;
     private final FolderRepository folderRepository;
@@ -76,14 +78,12 @@ public class UserService {
 
         permissionService.require(principal, alreadyExists ? Permissions.USERS_UPDATE : Permissions.USERS_CREATE);
 
-        String newRole = request.role() != null
-                ? roleService.resolveGrantableRole(principal, request.role())
-                : alreadyExists ? null : roleService.resolveGrantableRole(principal, RoleNames.AUTOMATION_USER);
+        List<String> newRoles = resolveRoles(principal, request, alreadyExists);
 
         if (alreadyExists) {
-            updateExistingUser(principal, request, newRole);
+            updateExistingUser(principal, request, newRoles);
         } else {
-            createUser(principal, request, newRole);
+            createUser(principal, request, newRoles);
         }
 
         // Peran atau status aktif yang baru berlaku sekarang, bukan sesudah
@@ -93,11 +93,33 @@ public class UserService {
         return SaveResponse.of(!alreadyExists);
     }
 
-    private void updateExistingUser(OpenOrchestratorPrincipal principal, SaveUserRequest request, String newRole) {
-        UUID tenantId = principal.tenantId();
-        String currentRole = userRepository.findRole(tenantId, request.username()).orElse(null);
+    /**
+     * Peran yang akan disimpan (V35), dalam urutan simpan: setiap peran harus ada
+     * dan boleh diberikan pemintanya. Null = menyunting tanpa menyebut peran
+     * (perannya tidak diganti).
+     */
+    private List<String> resolveRoles(OpenOrchestratorPrincipal principal, SaveUserRequest request,
+                                      boolean alreadyExists) {
+        List<String> requested = request.requestedRoles();
 
-        roleService.requireGrantable(principal, currentRole);
+        if (requested == null) {
+            return alreadyExists ? null : List.of(roleService.resolveGrantableRole(principal, RoleNames.AUTOMATION_USER));
+        }
+        if (requested.isEmpty()) throw ApiException.badRequest(NO_ROLE);
+
+        List<String> resolved = new ArrayList<>(requested.size());
+        for (String name : requested) resolved.add(roleService.resolveGrantableRole(principal, name));
+
+        return RoleNames.ordered(resolved);
+    }
+
+    private void updateExistingUser(OpenOrchestratorPrincipal principal, SaveUserRequest request, List<String> newRoles) {
+        UUID tenantId = principal.tenantId();
+        List<String> currentRoles = userRepository.findRoles(tenantId, request.username()).orElse(List.of());
+
+        // Yang menyunting harus boleh memberikan SETIAP peran lama orang itu —
+        // termasuk yang dicabutnya — sama seperti peran barunya.
+        roleService.requireGrantableAll(principal, currentRoles);
 
         Map<String, Object> identity = userRepository.findAuthIdentity(tenantId, request.username()).orElse(Map.of());
         String currentProvider = identity.get("authProvider") == null ? LOCAL : (String) identity.get("authProvider");
@@ -105,7 +127,7 @@ public class UserService {
         boolean wasActive = !Boolean.FALSE.equals(identity.get("isActive"));
 
         boolean remainsAdministrator = request.isActive()
-                && RoleNames.ADMINISTRATOR.equals(newRole != null ? newRole : currentRole);
+                && (newRoles != null ? newRoles : currentRoles).contains(RoleNames.ADMINISTRATOR);
 
         if (!remainsAdministrator && userRepository.isActiveAdministrator(tenantId, request.username())
                 && userRepository.countActiveAdministrators(tenantId) <= 1) {
@@ -125,11 +147,12 @@ public class UserService {
 
         boolean identityChanged = applyIdentity(principal, request, identity, currentProvider, targetProvider);
 
-        userRepository.update(tenantId, request.username(), request.displayName(), request.email(), newRole,
+        userRepository.update(tenantId, request.username(), request.displayName(), request.email(), newRoles,
                 request.isActive(), principal.username());
 
-        if (newRole != null && !newRole.equals(currentRole)) {
-            audit(principal, "Ubah peran", request.username(), currentRole + " → " + newRole);
+        if (newRoles != null && !newRoles.equals(currentRoles)) {
+            audit(principal, "Ubah peran", request.username(),
+                    String.join(", ", currentRoles) + " → " + String.join(", ", newRoles));
         }
         if (wasActive != request.isActive()) {
             audit(principal, request.isActive() ? "Aktifkan" : "Nonaktifkan", request.username(), null);
@@ -163,15 +186,16 @@ public class UserService {
         }
     }
 
-    private void createUser(OpenOrchestratorPrincipal principal, SaveUserRequest request, String role) {
+    private void createUser(OpenOrchestratorPrincipal principal, SaveUserRequest request, List<String> roles) {
         UUID tenantId = principal.tenantId();
 
         if (AD.equals(providerOf(request.authProvider(), LOCAL))) {
             AdIdentity id = resolveAdIdentity(principal, request, null);
             userRepository.insertAd(tenantId, request.username(), id.adUsername(), id.objectGuid(), directory.directory(),
                     firstNonNull(request.displayName(), id.displayName(), request.username()),
-                    firstNonNull(request.email(), id.email()), role, request.isActive(), principal.username());
-            audit(principal, "Daftarkan pengguna Windows AD", request.username(), describe(id) + "; peran " + role);
+                    firstNonNull(request.email(), id.email()), roles, request.isActive(), principal.username());
+            audit(principal, "Daftarkan pengguna Windows AD", request.username(),
+                    describe(id) + "; peran " + String.join(", ", roles));
             return;
         }
 
@@ -182,7 +206,7 @@ public class UserService {
 
         userRepository.insert(tenantId, request.username(), Passwords.hash(request.password()),
                 request.displayName() == null ? request.username() : request.displayName(),
-                request.email(), role, request.isActive(), principal.username());
+                request.email(), roles, request.isActive(), principal.username());
 
         if (Boolean.TRUE.equals(request.mustChangePassword())) {
             applyMustChangePassword(principal, request.username(), true);
@@ -316,7 +340,7 @@ public class UserService {
     public void unlinkAd(OpenOrchestratorPrincipal principal, String username) {
         UUID tenantId = principal.tenantId();
         permissionService.require(principal, Permissions.USERS_UPDATE);
-        roleService.requireGrantable(principal, userRepository.findRole(tenantId, username).orElse(null));
+        roleService.requireGrantableAll(principal, userRepository.findRoles(tenantId, username).orElse(List.of()));
 
         Map<String, Object> identity = userRepository.findAuthIdentity(tenantId, username)
                 .orElseThrow(() -> ApiException.notFound("Pengguna tidak ada."));
@@ -401,7 +425,7 @@ public class UserService {
 
         UUID tenantId = principal.tenantId();
 
-        roleService.requireGrantable(principal, userRepository.findRole(tenantId, username).orElse(null));
+        roleService.requireGrantableAll(principal, userRepository.findRoles(tenantId, username).orElse(List.of()));
 
         // Penyewa tanpa satu pun administrator aktif tidak bisa diurus lagi:
         // tidak ada yang bisa membuat administrator baru, dan tidak ada pintu

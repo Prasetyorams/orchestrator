@@ -503,7 +503,10 @@ export const OpenOrchestratorApi = {
     password?: string;
     displayName?: string;
     email?: string;
+    /** Satu peran — bentuk lama; diabaikan server kalau roles dikirim. */
     role?: string;
+    /** V35: semua peran pengguna (paling sedikit satu); menggantikan yang lama. */
+    roles?: string[];
     isActive?: boolean;
     /** V19: LOCAL atau AD. */
     authProvider?: "LOCAL" | "AD";

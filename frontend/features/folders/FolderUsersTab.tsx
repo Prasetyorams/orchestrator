@@ -6,6 +6,7 @@ import { UserMinus } from "lucide-react";
 import { DataTable } from "@/components/ui/DataTable";
 import { inputClass } from "@/components/ui/Dialog";
 import { Badge, Button, Card, ErrorNotice, IconButton } from "@/components/ui/primitives";
+import { RoleBadges } from "@/components/ui/RoleBadges";
 import { useT } from "@/lib/i18n";
 import { cn, dateTimeOf } from "@/lib/utils";
 import { errorText } from "@/services/httpClient";
@@ -87,7 +88,7 @@ export function UsersTab({ folder, members }: { folder: FolderNode; members: Fol
               sortValue: (u) => u.username,
             },
             { title: "Nama", cells: (u) => u.displayName, sortValue: (u) => u.displayName },
-            { title: "Peran", cells: (u) => <Badge value={u.role.toUpperCase()} label={u.role} /> },
+            { title: "Peran", cells: (u) => <RoleBadges user={u} /> },
             {
               title: "Status",
               cells: (u) => (

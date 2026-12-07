@@ -6,6 +6,7 @@ import { Pencil, Trash2 } from "lucide-react";
 import { Toolbar } from "@/components/layout/PageLayout";
 import { DataTable } from "@/components/ui/DataTable";
 import { Badge, Button, Card, ErrorNotice, IconButton } from "@/components/ui/primitives";
+import { RoleBadges, rolesOf } from "@/components/ui/RoleBadges";
 import { UserDialog } from "@/features/users/UserDialog";
 import { usePermissions } from "@/hooks/usePermissions";
 import { useT } from "@/lib/i18n";
@@ -68,7 +69,7 @@ export function UsersPage() {
               sortValue: (u) => u.username,
             },
             { title: "Nama", cells: (u) => u.displayName, sortValue: (u) => u.displayName },
-            { title: "Peran", cells: (u) => <Badge value={u.role.toUpperCase()} label={u.role} />, sortValue: (u) => u.role },
+            { title: "Peran", cells: (u) => <RoleBadges user={u} />, sortValue: (u) => rolesOf(u).join(", ") },
             {
               title: "Metode masuk",
               cells: (u) =>

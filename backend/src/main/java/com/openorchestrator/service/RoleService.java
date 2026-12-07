@@ -183,6 +183,11 @@ public class RoleService {
         }
     }
 
+    /** Setiap peran itu boleh diberikan pemintanya — untuk pengguna dengan beberapa peran (V35). */
+    public void requireGrantableAll(OpenOrchestratorPrincipal principal, Collection<String> roleNames) {
+        for (String roleName : roleNames) requireGrantable(principal, roleName);
+    }
+
     // -----------------------------------------------------------------
     // Alat
     // -----------------------------------------------------------------

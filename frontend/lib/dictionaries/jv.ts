@@ -1195,4 +1195,9 @@ export const JV: Record<string, string> = {
     "Ganti tembung sandi panjenengan dhisik sadurungé nganggo Open Orchestrator.",
   "Kata sandi akun ini harus diganti dulu. Masuk ke dasbor Open Orchestrator untuk menggantinya.":
     "Tembung sandi akun iki kudu diganti dhisik. Mlebua ing dasbor Open Orchestrator kanggo ngganti.",
+
+  // beberapa peran per pengguna (V35)
+  "Pilih paling sedikit satu peran.": "Pilihen paling sethithik siji peran.",
+  "Bisa lebih dari satu; izinnya digabung. Izin setiap peran diatur di tab Peran.":
+    "Bisa luwih saka siji; idiné digabung. Idin saben peran diatur ing tab Peran.",
 };

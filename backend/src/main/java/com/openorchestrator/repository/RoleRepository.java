@@ -19,7 +19,7 @@ public class RoleRepository {
         return database.queryRows("""
                 SELECT r.id, r.name, r.description, r.permissions, r.created_at,
                        (SELECT count(*) FROM users u
-                         WHERE u.tenant_id = r.tenant_id AND u.role = r.name) AS user_count
+                         WHERE u.tenant_id = r.tenant_id AND r.name = ANY (u.roles)) AS user_count
                   FROM roles r
                  WHERE r.tenant_id = ?
                  ORDER BY r.name

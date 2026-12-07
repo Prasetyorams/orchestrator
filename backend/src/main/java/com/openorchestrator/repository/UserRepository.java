@@ -32,7 +32,7 @@ public class UserRepository {
     /** Pengguna beserta hash kata sandinya, untuk memeriksa login. authProvider AD = tidak boleh masuk lokal. */
     public Optional<Map<String, Object>> findForLogin(String username) {
         return database.queryRow("""
-                SELECT u.id, u.username, u.password_hash, u.display_name, u.role, u.is_active, u.auth_provider,
+                SELECT u.id, u.username, u.password_hash, u.display_name, u.role, u.roles, u.is_active, u.auth_provider,
                        u.must_change_password, t.id AS tenant_id, t.name AS tenant_name
                   FROM users u
                   JOIN tenants t ON t.id = u.tenant_id
@@ -80,7 +80,7 @@ public class UserRepository {
     // -----------------------------------------------------------------
 
     private static final String AD_LOGIN_COLUMNS = """
-            SELECT u.id, u.username, u.display_name, u.role, u.is_active, u.ad_username, u.ad_object_guid,
+            SELECT u.id, u.username, u.display_name, u.role, u.roles, u.is_active, u.ad_username, u.ad_object_guid,
                    t.id AS tenant_id, t.name AS tenant_name
               FROM users u
               JOIN tenants t ON t.id = u.tenant_id
@@ -184,7 +184,7 @@ public class UserRepository {
 
     public Optional<Map<String, Object>> findProfile(UUID userId, UUID tenantId) {
         return database.queryRow("""
-                SELECT u.id, u.username, u.display_name, u.email, u.role, u.is_active, u.must_change_password,
+                SELECT u.id, u.username, u.display_name, u.email, u.role, u.roles, u.is_active, u.must_change_password,
                        u.created_at, u.last_login_at, t.name AS tenant_name,
                        t.display_name AS tenant_display_name
                   FROM users u
@@ -219,7 +219,7 @@ public class UserRepository {
      */
     public List<Map<String, Object>> findAll(UUID tenantId) {
         return database.queryRows("""
-                SELECT id, username, display_name, email, role, is_active, must_change_password, created_at, last_login_at,
+                SELECT id, username, display_name, email, role, roles, is_active, must_change_password, created_at, last_login_at,
                        auth_provider, ad_username, ad_object_guid, ad_linked_at, created_by, updated_at, updated_by,
                        (SELECT array_agg(f.name ORDER BY lower(f.name))
                           FROM folder_users fu JOIN folders f ON f.id = fu.folder_id
@@ -240,51 +240,58 @@ public class UserRepository {
                 .map(Uuids::fromColumn);
     }
 
-    /** COALESCE: medan yang tidak dikirim tidak menghapus nilai yang sudah ada. */
+    /**
+     * COALESCE: medan yang tidak dikirim tidak menghapus nilai yang sudah ada.
+     *
+     * @param roles null = peran tidak diganti; selain itu urutan simpan dari {@link RoleNames#ordered}
+     */
     public void update(UUID tenantId, String username, String displayName, String email,
-                       String role, boolean active) {
-        update(tenantId, username, displayName, email, role, active, null);
-    }
-
-    public void update(UUID tenantId, String username, String displayName, String email,
-                       String role, boolean active, String updatedBy) {
+                       List<String> roles, boolean active, String updatedBy) {
         database.update("""
                 UPDATE users
                    SET display_name = COALESCE(?, display_name),
                        email = COALESCE(?, email),
                        role = COALESCE(?, role),
+                       roles = COALESCE(CAST(? AS text[]), roles),
                        is_active = ?,
                        updated_at = now(),
                        updated_by = COALESCE(?, updated_by)
                  WHERE tenant_id = ? AND username = ?
-                """, displayName, email, role, active, updatedBy, tenantId, username);
+                """, displayName, email, primaryOf(roles), arrayOf(roles), active, updatedBy, tenantId, username);
     }
 
+    /** @param roles paling sedikit satu, urutan simpan dari {@link RoleNames#ordered} */
     public void insert(UUID tenantId, String username, String passwordHash, String displayName,
-                       String email, String role, boolean active) {
-        insert(tenantId, username, passwordHash, displayName, email, role, active, null);
-    }
-
-    public void insert(UUID tenantId, String username, String passwordHash, String displayName,
-                       String email, String role, boolean active, String createdBy) {
+                       String email, List<String> roles, boolean active, String createdBy) {
         database.update("""
                 INSERT INTO users (id, tenant_id, username, password_hash, display_name,
-                                   email, role, is_active, created_at, created_by)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, now(), ?)
-                """, UUID.randomUUID(), tenantId, username, passwordHash, displayName, email, role, active, createdBy);
+                                   email, role, roles, is_active, created_at, created_by)
+                VALUES (?, ?, ?, ?, ?, ?, ?, CAST(? AS text[]), ?, now(), ?)
+                """, UUID.randomUUID(), tenantId, username, passwordHash, displayName, email, primaryOf(roles),
+                arrayOf(roles), active, createdBy);
     }
 
     /** Pengguna AD baru (V19): tanpa sandi lokal. {@code objectGuid} null = ditautkan saat masuk pertama. */
     public void insertAd(UUID tenantId, String username, String adUsername, UUID objectGuid, String directory,
-                         String displayName, String email, String role, boolean active, String createdBy) {
+                         String displayName, String email, List<String> roles, boolean active, String createdBy) {
         database.update("""
-                INSERT INTO users (id, tenant_id, username, password_hash, display_name, email, role, is_active,
+                INSERT INTO users (id, tenant_id, username, password_hash, display_name, email, role, roles, is_active,
                                    created_at, created_by, auth_provider, ad_username, ad_object_guid, ad_directory,
                                    ad_linked_at)
-                VALUES (?, ?, ?, NULL, ?, ?, ?, ?, now(), ?, 'AD', ?, ?, ?,
+                VALUES (?, ?, ?, NULL, ?, ?, ?, CAST(? AS text[]), ?, now(), ?, 'AD', ?, ?, ?,
                         CASE WHEN CAST(? AS uuid) IS NULL THEN NULL ELSE now() END)
-                """, UUID.randomUUID(), tenantId, username, displayName, email, role, active, createdBy, adUsername,
-                objectGuid, objectGuid == null ? null : directory, objectGuid);
+                """, UUID.randomUUID(), tenantId, username, displayName, email, primaryOf(roles), arrayOf(roles), active,
+                createdBy, adUsername, objectGuid, objectGuid == null ? null : directory, objectGuid);
+    }
+
+    /** Peran utama (users.role) = yang pertama; null kalau peran tidak diganti. */
+    private static String primaryOf(List<String> roles) {
+        return roles == null || roles.isEmpty() ? null : roles.getFirst();
+    }
+
+    /** Larik untuk users.roles; null kalau peran tidak diganti. */
+    private static String[] arrayOf(List<String> roles) {
+        return roles == null || roles.isEmpty() ? null : roles.toArray(String[]::new);
     }
 
     public int deleteByUsername(UUID tenantId, String username) {
@@ -297,54 +304,73 @@ public class UserRepository {
 
     /**
      * Peran seseorang SAAT INI dan izinnya — bukan peran yang tertulis di
-     * tokennya. LEFT JOIN: pengguna dengan peran yang barisnya tidak ada tetap
-     * ditemukan, dengan izin kosong.
+     * tokennya. Izinnya gabungan baris SEMUA perannya (V35); peran yang barisnya
+     * tidak ada tidak menyumbang apa-apa, dan pengguna tanpa satu pun baris peran
+     * tetap ditemukan dengan izin kosong.
      */
     public Optional<UserAccess> findAccess(UUID userId, UUID tenantId) {
         return database.query("""
-                SELECT u.role, u.is_active, r.permissions, u.must_change_password
+                SELECT u.roles, u.is_active,
+                       (SELECT string_agg(r.permissions, ',')
+                          FROM roles r
+                         WHERE r.tenant_id = u.tenant_id AND r.name = ANY (u.roles)) AS permissions,
+                       u.must_change_password
                   FROM users u
-                  LEFT JOIN roles r ON r.tenant_id = u.tenant_id AND r.name = u.role
                  WHERE u.id = ? AND u.tenant_id = ?
-                """, (rs, rowNumber) -> new UserAccess(rs.getString(1), rs.getBoolean(2), rs.getString(3),
+                """, (rs, rowNumber) -> new UserAccess(rolesOf(rs.getArray(1)), rs.getBoolean(2), rs.getString(3),
                         rs.getBoolean(4)),
                 userId, tenantId).stream().findFirst();
     }
 
-    /** Peran pengguna itu, atau kosong kalau penggunanya tidak ada. */
-    public Optional<String> findRole(UUID tenantId, String username) {
-        return database.queryScalar("SELECT role FROM users WHERE tenant_id = ? AND username = ?", tenantId, username)
-                .map(String::valueOf);
+    /** Semua peran pengguna itu (yang pertama peran utamanya), atau kosong kalau penggunanya tidak ada. */
+    public Optional<List<String>> findRoles(UUID tenantId, String username) {
+        return database.query("SELECT roles FROM users WHERE tenant_id = ? AND username = ?",
+                (rs, rowNumber) -> rolesOf(rs.getArray(1)), tenantId, username).stream().findFirst();
+    }
+
+    private static List<String> rolesOf(java.sql.Array array) throws java.sql.SQLException {
+        return array == null ? List.of() : RoleNames.listOf(array.getArray(), null);
     }
 
     public boolean isAdministrator(UUID tenantId, String username) {
         return database.exists("""
                 SELECT count(*) FROM users
-                 WHERE tenant_id = ? AND username = ? AND role = ?
+                 WHERE tenant_id = ? AND username = ? AND CAST(? AS text) = ANY (roles)
                 """, tenantId, username, RoleNames.ADMINISTRATOR);
     }
 
-    /** Aktif, berperan Administrator — untuk penjagaan "Administrator terakhir". */
+    /** Aktif, memegang peran Administrator — untuk penjagaan "Administrator terakhir". */
     public boolean isActiveAdministrator(UUID tenantId, String username) {
         return database.exists("""
                 SELECT count(*) FROM users
-                 WHERE tenant_id = ? AND username = ? AND role = ? AND is_active
+                 WHERE tenant_id = ? AND username = ? AND CAST(? AS text) = ANY (roles) AND is_active
                 """, tenantId, username, RoleNames.ADMINISTRATOR);
     }
 
     public long countActiveAdministrators(UUID tenantId) {
         return database.count("""
                 SELECT count(*) FROM users
-                 WHERE tenant_id = ? AND role = ? AND is_active
+                 WHERE tenant_id = ? AND CAST(? AS text) = ANY (roles) AND is_active
                 """, tenantId, RoleNames.ADMINISTRATOR);
     }
 
+    /** Pengguna yang memegang peran itu, sebagai peran utama maupun tambahan. */
     public long countByRole(UUID tenantId, String role) {
-        return database.count("SELECT count(*) FROM users WHERE tenant_id = ? AND role = ?", tenantId, role);
+        return database.count("SELECT count(*) FROM users WHERE tenant_id = ? AND CAST(? AS text) = ANY (roles)",
+                tenantId, role);
     }
 
-    /** Pengguna menyimpan NAMA perannya, jadi ganti nama peran ikut mengganti milik mereka. */
+    /**
+     * Pengguna menyimpan NAMA perannya, jadi ganti nama peran ikut mengganti milik
+     * mereka — di larik semua peran maupun di peran utamanya. Posisinya di larik
+     * tidak berubah, jadi peran utama tetap yang pertama.
+     */
     public int replaceRole(UUID tenantId, String oldRole, String newRole) {
-        return database.update("UPDATE users SET role = ? WHERE tenant_id = ? AND role = ?", newRole, tenantId, oldRole);
+        return database.update("""
+                UPDATE users
+                   SET roles = array_replace(roles, CAST(? AS text), CAST(? AS text)),
+                       role = CASE WHEN role = ? THEN ? ELSE role END
+                 WHERE tenant_id = ? AND CAST(? AS text) = ANY (roles)
+                """, oldRole, newRole, oldRole, newRole, tenantId, oldRole);
     }
 }

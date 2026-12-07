@@ -17,6 +17,7 @@ import java.net.InetAddress;
 import java.net.UnknownHostException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -82,7 +83,7 @@ public class InitialDataSeeder implements ApplicationRunner {
         if (userRepository.existsByUsername(tenantId, bootstrap.adminUsername())) return;
 
         userRepository.insert(tenantId, bootstrap.adminUsername(), Passwords.hash(bootstrap.adminPassword()),
-                bootstrap.adminDisplayName(), null, RoleNames.ADMINISTRATOR, true);
+                bootstrap.adminDisplayName(), null, List.of(RoleNames.ADMINISTRATOR), true, null);
 
         // Kata sandinya tidak ikut dicatat: nilai itu bisa diganti lewat
         // variabel lingkungan, dan catatan server dibaca lebih banyak orang

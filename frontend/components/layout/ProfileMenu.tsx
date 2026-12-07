@@ -4,6 +4,7 @@ import { type ComponentType, type ReactNode, useCallback, useState } from "react
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, KeyRound, Laptop, LogOut, UserCog } from "lucide-react";
 import { AssistantDialog, PasswordDialog, ProfileDialog } from "@/components/layout/ProfileDialogs";
+import { rolesOf } from "@/components/ui/RoleBadges";
 import { signOut } from "@/features/session/session";
 import { useT } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -37,6 +38,8 @@ export function ProfileMenu({
   const closeDialog = useCallback(() => setDialog(null), []);
 
   const name = me.data?.displayName || me.data?.username || "...";
+  // V35: semua peran, peran utama lebih dulu.
+  const roleText = me.data ? rolesOf(me.data).join(", ") : "";
 
   function open(d: "profile" | "password" | "assistant") {
     onClose();
@@ -61,7 +64,7 @@ export function ProfileMenu({
         <Initials name={name} />
         <span className="hidden text-left leading-tight sm:block">
           <span className="block max-w-[10rem] truncate text-sm font-medium text-ink">{name}</span>
-          <span className="block text-[11px] text-muted">{me.data?.role ?? ""}</span>
+          <span className="block max-w-[10rem] truncate text-[11px] text-muted" title={roleText}>{roleText}</span>
         </span>
         <ChevronDown className={cn("hidden h-4 w-4 text-muted transition sm:block", expanded && "rotate-180")} />
       </button>
@@ -73,7 +76,7 @@ export function ProfileMenu({
             <div className="min-w-0 leading-tight">
               <p className="truncate text-sm font-semibold text-ink">{name}</p>
               <p className="mt-0.5 truncate text-xs text-muted">
-                @{me.data?.username ?? ""} · {me.data?.role ?? ""}
+                @{me.data?.username ?? ""} · {roleText}
               </p>
               <p className="mt-0.5 truncate text-xs text-muted">
                 {me.data?.email || t("Belum ada surel")}

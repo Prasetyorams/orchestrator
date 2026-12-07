@@ -1282,6 +1282,11 @@ export const EN: Record<string, string> = {
     "This account's password was set by an administrator. Replace it with one only you know before continuing.",
   "Wajibkan ganti kata sandi": "Require password change",
   "Batalkan wajib ganti kata sandi": "Cancel required password change",
+
+  // beberapa peran per pengguna (V35)
+  "Pilih paling sedikit satu peran.": "Select at least one role.",
+  "Bisa lebih dari satu; izinnya digabung. Izin setiap peran diatur di tab Peran.":
+    "You can select more than one; their permissions are combined. Each role's permissions are set on the Roles tab.",
 };
 
 /**
@@ -1315,6 +1320,7 @@ export const PESAN_EN: Record<string, string> = {
   "Ganti kata sandi Anda dulu sebelum memakai Open Orchestrator.": "Change your password before using Open Orchestrator.",
   "Kata sandi akun ini harus diganti dulu. Masuk ke dasbor Open Orchestrator untuk menggantinya.":
     "This account's password must be changed first. Sign in to the Open Orchestrator dashboard to change it.",
+  "Pilih paling sedikit satu peran.": "Select at least one role.",
 
   // --- galat: proses, paket, pekerjaan ---
   "Nama proses wajib diisi.": "Process name is required.",

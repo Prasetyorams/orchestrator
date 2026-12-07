@@ -7,6 +7,7 @@ import com.openorchestrator.dto.request.LoginRequest;
 import com.openorchestrator.dto.request.UpdateProfileRequest;
 import com.openorchestrator.dto.response.LoginResponse;
 import com.openorchestrator.dto.response.StatusResponse;
+import com.openorchestrator.model.RoleNames;
 import com.openorchestrator.repository.UserRepository;
 import com.openorchestrator.security.OpenOrchestratorPrincipal;
 import com.openorchestrator.security.JwtService;
@@ -147,7 +148,8 @@ public class AuthService {
                 role,
                 tenantId.toString(),
                 (String) user.get("tenantName"),
-                Boolean.TRUE.equals(user.get("mustChangePassword")));
+                Boolean.TRUE.equals(user.get("mustChangePassword")),
+                RoleNames.listOf(user.get("roles"), role));
     }
 
     /**

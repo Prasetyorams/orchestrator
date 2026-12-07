@@ -144,8 +144,9 @@ public class PermissionService implements PermissionChecker {
                 .orElse(new CachedAccess(Set.of(), false, expiresAt));
     }
 
+    /** Gabungan izin semua perannya (V35); Administrator di antaranya berarti semuanya. */
     private static Set<String> patternsOfRole(UserAccess access) {
-        return RoleNames.ADMINISTRATOR.equals(access.role())
+        return access.isAdministrator()
                 ? Set.of(Permissions.ALL)
                 : PermissionCatalog.parsePatterns(access.permissions());
     }
