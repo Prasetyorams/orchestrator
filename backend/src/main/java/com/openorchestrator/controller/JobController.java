@@ -1,14 +1,18 @@
 package com.openorchestrator.controller;
 
 import com.openorchestrator.dto.request.CreateJobRequest;
+import com.openorchestrator.dto.request.RegisterLocalRunRequest;
 import com.openorchestrator.dto.request.UpdateJobStateRequest;
 import com.openorchestrator.dto.response.JobsCreatedResponse;
+import com.openorchestrator.dto.response.LocalRunJobResponse;
 import com.openorchestrator.dto.response.NextJobResponse;
 import com.openorchestrator.dto.response.OkResponse;
 import com.openorchestrator.security.OpenOrchestratorPrincipal;
 import com.openorchestrator.service.JobService;
+import com.openorchestrator.service.LocalRunJobService;
 import com.openorchestrator.service.StartJobOptionsService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -40,6 +44,7 @@ import java.util.Map;
 public class JobController {
 
     private final JobService jobService;
+    private final LocalRunJobService localRunJobService;
 
     /** Tanpa {@code folderId}: pekerjaan seluruh penyewa. */
     @GetMapping
@@ -81,6 +86,17 @@ public class JobController {
     public JobsCreatedResponse create(@AuthenticationPrincipal OpenOrchestratorPrincipal principal,
                                   @RequestBody(required = false) Map<String, Object> body) {
         return jobService.create(principal, CreateJobRequest.fromBody(body));
+    }
+
+    /**
+     * Jalan lokal Open Assistant didaftarkan sebagai job (V39): 201 untuk yang
+     * baru, 200 untuk kiriman ulang dengan {@code localRunId} yang sama.
+     */
+    @PostMapping("/local")
+    public ResponseEntity<LocalRunJobResponse> registerLocalRun(@AuthenticationPrincipal OpenOrchestratorPrincipal principal,
+                                                                @RequestBody(required = false) Map<String, Object> body) {
+        LocalRunJobResponse job = localRunJobService.register(principal, RegisterLocalRunRequest.fromBody(body));
+        return ResponseEntity.status(job.created() ? HttpStatus.CREATED : HttpStatus.OK).body(job);
     }
 
     @PostMapping("/{id}/state")

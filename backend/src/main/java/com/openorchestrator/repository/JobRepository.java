@@ -179,6 +179,62 @@ public class JobRepository {
                 job.triggerId(), job.queueName());
     }
 
+    /**
+     * Jalan lokal Open Assistant yang didaftarkan sebagai job (V39): langsung
+     * RUNNING di robot itu, jadi tidak pernah diambil klaim mana pun.
+     *
+     * @param machineName    null = mesin robot menurut barisnya (sama seperti klaim v1)
+     * @param localRunId     null = tanpa kunci kiriman ulang
+     */
+    public record LocalRunJob(UUID id, UUID tenantId, UUID folderId, String processName, String robotName,
+                              String machineName, String source, String priority, String info, String packageName,
+                              String packageVersion, String packageSha256, String localRunId) {
+    }
+
+    /**
+     * @return 1 kalau tertulis, 0 kalau {@code localRunId} itu sudah dipakai robot ini — job lamanya
+     *         dicari lewat {@link #findByLocalRunId}
+     */
+    public int insertLocalRun(LocalRunJob job) {
+        return database.update(V1_ROBOT_MACHINE_CTE + """
+                INSERT INTO jobs
+                    (id, tenant_id, folder_id, process_name, robot_name, target_robot_name, machine_name,
+                     state, source, priority, progress, info, created_at, started_at, running_at,
+                     runtime_type, package_name, package_version, package_sha256, local_run_id)
+                SELECT ?, ?, ?, ?, ?, ?, COALESCE(?, (SELECT machine_name FROM robot)),
+                       'RUNNING', ?, ?, 0, ?, now(), now(), now(),
+                       (SELECT mr.runtime_type FROM machine_runtimes mr
+                         WHERE mr.machine_id = (SELECT machine_id FROM robot)
+                         ORDER BY %s LIMIT 1),
+                       ?, ?, ?, ?
+                ON CONFLICT (tenant_id, robot_name, local_run_id) WHERE local_run_id IS NOT NULL DO NOTHING
+                """.formatted(RuntimeTypes.sqlOrder("mr.runtime_type")),
+                job.tenantId(), job.robotName(),
+                job.id(), job.tenantId(), job.folderId(), job.processName(), job.robotName(), job.robotName(),
+                job.machineName(), job.source(), job.priority(), job.info(),
+                job.packageName(), job.packageVersion(), job.packageSha256(), job.localRunId());
+    }
+
+    /** Job yang sudah didaftarkan untuk satu jalan lokal robot ini (V39). */
+    public Optional<Map<String, Object>> findByLocalRunId(UUID tenantId, String robotName, String localRunId) {
+        return database.queryRow("""
+                SELECT id, state, process_name, folder_id, source
+                  FROM jobs WHERE tenant_id = ? AND robot_name = ? AND local_run_id = ?
+                """, tenantId, robotName, localRunId);
+    }
+
+    /** Mesin robot v1 menurut barisnya, tanpa syarat sibuk lokal — untuk job jalan lokal (V39). */
+    private static final String V1_ROBOT_MACHINE_CTE = """
+            WITH robot AS (
+                SELECT COALESCE(bound.name, r.machine_name) AS machine_name,
+                       COALESCE(bound.id, named.id) AS machine_id
+                  FROM robots r
+                  LEFT JOIN machines bound ON bound.id = r.machine_id
+                  LEFT JOIN machines named ON named.tenant_id = r.tenant_id AND named.name = r.machine_name
+                 WHERE r.tenant_id = ? AND r.name = ?
+            )
+            """;
+
     /** Job aplikasi eksternal (V27): hanya Robot Agent dengan robot Unattended yang boleh mengambilnya. */
     public void markUnattendedOnly(UUID jobId) {
         database.update("UPDATE jobs SET unattended_only = TRUE WHERE id = ?", jobId);

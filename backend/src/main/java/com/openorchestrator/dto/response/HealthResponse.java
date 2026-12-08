@@ -47,7 +47,8 @@ public record HealthResponse(String product, String status, String time, int con
             "agent.autoUpdate",    // V26: denyut membawa agentUpdate; GET /api/agent/updates/{version}/content; POST /api/agent/update-status
             "assets.folderValue",  // V30: nama aset unik per folder; GET /api/assets|credentials/{name}/value menerima ?folderId=
             "agent.backgroundProcesses", // V31: klaim membaca acceptForeground/acceptBackground dan membawa isBackground; job background paralel per mesin
-            "robots.backgroundSessionMode"); // V32: robots[] di login agent membawa backgroundSessionMode (UserSession, Session0RobotAccount, Session0LocalService)
+            "robots.backgroundSessionMode", // V32: robots[] di login agent membawa backgroundSessionMode (UserSession, Session0RobotAccount, Session0LocalService)
+            "jobs.local");         // V39: POST /api/jobs/local mendaftarkan jalan lokal Open Assistant sebagai job RUNNING
 
     static final List<Integer> API_VERSIONS = List.of(1, 2);
 

@@ -202,6 +202,8 @@ public class PermissionInterceptor implements HandlerInterceptor {
             requires(GET, "/api/jobs/start-options", "jobs.create"),
             requires(GET, "/api/jobs/{id}", "jobs.read"),
             requires(POST, "/api/jobs", "jobs.create"),
+            // Jalan lokal Open Assistant sebagai job (V39): izin yang sama dengan klaim dan laporan v1.
+            requires(POST, "/api/jobs/local", "jobs.update"),
             requires(POST, "/api/jobs/{id}/state", "jobs.update"),
             requires(POST, "/api/jobs/{id}/stop", "jobs.update"),
             requires(POST, "/api/jobs/{id}/kill", "jobs.update"),

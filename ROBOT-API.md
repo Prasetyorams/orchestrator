@@ -96,7 +96,7 @@ kalau `/api/agent` tersedia. `agent.triggers` = 2.10, `assistant.signin` = Bagia
 `folder.machines` = Bagian 6,
 `robots.resolution` = 2.2, `heartbeat.busyLocal` = denyut v1 di bawah dan 2.3, `logs.trigger`,
 `packages.versionConflict`, `packages.upload.binary`, dan `packages.manualUpload` (V17) = di bawah,
-`triggers.calendar` = 2.10 (V16).
+`triggers.calendar` = 2.10 (V16), `jobs.local` = `POST /api/jobs/local` di bawah (V39).
 `queues.jobRelease` tidak diumumkan
 selama antrean dinonaktifkan (lihat "Antrean" di bawah).
 
@@ -176,6 +176,65 @@ selama antrean dinonaktifkan (lihat "Antrean" di bawah).
   kegagalannya kesimpulan server (robot sempat diam); itu boleh digantikan laporan robot.
   Laporan akhir yang ditolak tetap dicatat di log job.
 - `409 {"errorCode": "AgentJob"}` untuk job yang dijalankan Robot Agent v2.
+
+### `POST /api/jobs/local` — jalan lokal Open Assistant sebagai job (V39)
+
+Untuk Play dan jadwal lokal di Open Assistant: jalannya didaftarkan sebagai job supaya tampil di
+menu Jobs, lengkap dengan riwayatnya. Kemampuan **`jobs.local`**; Orchestrator tanpa kemampuan
+itu = jalankan lokal seperti sebelumnya (tanpa job).
+
+```json
+{ "robot": "dina-PC01", "processName": "Tagihan", "folderId": "…",
+  "localRunId": "3f2b8c1e-9d4a-4c7e-8a51-0b6e2f9c7d10", "trigger": "manual",
+  "machineName": "PC-DINA", "packageVersion": "1.0.3" }
+```
+
+→ `201` (job baru) atau `200` (kiriman ulang dengan `localRunId` yang sama):
+
+```json
+{ "id": "…", "state": "RUNNING", "processName": "Tagihan", "folderId": "…",
+  "source": "Assistant", "created": true }
+```
+
+- Wajib: `robot` (nama yang sama dengan di denyutnya) dan `processName`. Opsional:
+  - `folderId` — folder proses (dari `GET /api/processes`). Wajib kalau nama prosesnya ada di
+    beberapa folder; tanpa itu `409`.
+  - `localRunId` — dibuat Open Assistant untuk satu jalan (mis. GUID), 1–64 karakter
+    `A–Z a–z 0–9 . : _ -`. Kiriman ulang dengan nilai yang sama mendapat job yang sama
+    (`created: false`), bukan job kedua. **Sangat disarankan** — jawaban bisa hilang di jaringan.
+  - `trigger` — `manual` (Play, bawaan) atau `local-schedule`; menjadi kolom Sumber job:
+    `Assistant` atau `AssistantSchedule`.
+  - `machineName` — bawaannya mesin robot dari denyutnya.
+  - `packageVersion` — versi yang benar-benar dijalankan; bawaannya versi proses saat ini.
+    SHA-256 paket hanya dicatat kalau versinya sama dengan versi milik Orchestrator.
+- Job-nya langsung `RUNNING` di robot itu (`startedAt` = saat didaftarkan), **tidak pernah**
+  diberikan `jobs/next` ke robot mana pun, dan tampil di menu Jobs folder prosesnya.
+- Sesudah itu ia job v1 biasa:
+  - **Akhir:** `POST /api/jobs/{id}/state` dengan `SUCCESSFUL`, `FAULTED` (pesan galat di
+    `info`; membuat peringatan "Pekerjaan gagal"), atau `STOPPED`.
+  - **Log:** `POST /api/logs` dengan `jobId` ini. Tetap kirim `trigger` (`manual` /
+    `local-schedule`): baris ber-`jobId` tanpa `trigger` tercatat `job` di saringan Pemicu.
+  - **Hentikan / Matikan / Jeda / Lanjutkan dari dasbor** sampai sebagai `StopJob` / `KillJob` /
+    `PauseJob` / `ResumeJob` di jawaban denyut, dengan `jobId` ini — Open Assistant memetakannya
+    ke jalan lokal itu. Jeda di PC: `pausedJobId` = id ini, `pauseSource: "local"`.
+  - Robot diam lebih dari 90 detik → job disimpulkan `FAULTED`; laporan asli robot sesudahnya
+    menggantikan kesimpulan itu (`jobs.state.guard`).
+- `busyLocal: true` tetap dikirim di **setiap** denyut selama jalan lokal (aturan V14 tidak
+  berubah): itu yang membuat robot tidak diberi job lain.
+- Galat:
+  - `400` — `robot`/`processName` kosong, `trigger` bukan `manual`/`local-schedule`, `localRunId`
+    tidak sah, `machineName`/`packageVersion` lebih dari 200 karakter.
+  - `401` tanpa token; `403` akun tanpa `jobs.update`.
+  - `404 {"errorCode": "RobotNotFound"}` — robot belum dikenal; kirim denyut lebih dulu.
+  - `404 {"errorCode": "ProcessNotFound"}` — proses tidak ada di Orchestrator (paket lokal yang
+    tidak pernah diterbitkan) atau tidak ada di folder yang disebut → **jalankan lokal tanpa job**,
+    seperti sebelum V39.
+  - `404` — `folderId` tidak ada atau tidak boleh dibuka akun itu.
+- Gagal jaringan / `5xx`: jangan menunda automasinya. Boleh mencoba ulang dengan `localRunId`
+  yang sama selama jalan itu masih berlangsung; kalau tetap gagal, jalan itu tetap lokal (log
+  tanpa `jobId`).
+- Izin `jobs.update`, sama dengan `jobs/next` dan `state`. Token Open Assistant yang masuk lewat
+  dasbor memakai izin peran penggunanya.
 
 ### `GET /api/packages`, `GET /api/packages/{nama}/{versi}/content`
 
@@ -1594,6 +1653,134 @@ dan tidak ada untuk mesin lain), `command` untuk Stop/Kill/Pause/Resume, `settin
 | key diganti → sambungan ditutup | ≤ ±2 dtk |
 
 **Belum** diuji dengan Robot Agent sungguhan, dan belum di jaringan bank.
+
+## Job untuk jalan lokal Open Assistant (8 Des 2026, V39)
+
+**Permintaan untuk Open Assistant.** Sisi Orchestrator **sudah di-deploy** (8 Des 2026; migrasi
+V39, kemampuan `jobs.local`). Kontraknya di Bagian 1: `POST /api/jobs/local`. Sampai Open
+Assistant memakainya, jalan dari Play tetap tidak tampil di menu Jobs.
+
+**Latar.** Pengguna menjalankan proses dari Open Assistant, tetapi job yang berjalan dan
+riwayatnya tidak tampil di menu Jobs. Penyebabnya terlihat di kode dan data: Play hanya mengirim
+denyut `busyLocal` dan baris log (`Mulai menjalankan …`, `Selesai: …`, `GAGAL: …`). Tidak ada
+panggilan yang membuat job. Contoh 8 Des 2026 pukul 15:08: robot `OO_Admin-PRAS` menjalankan
+*RPA Challenge* (gagal di "Click 'a'") dan *Test_Orchestrator*. Lognya masuk tanpa `jobId` dan
+tanpa `trigger`, dan tidak ada baris job.
+
+**Yang sudah ada di Orchestrator:**
+
+- `POST /api/jobs/local`: jalan lokal menjadi job `RUNNING` di robot itu.
+- Kolom `jobs.local_run_id` dengan indeks unik per robot (migrasi V39).
+- Kemampuan `jobs.local`.
+
+Endpoint lama tidak berubah. Open Assistant versi sekarang tetap berjalan seperti biasa, hanya
+jalannya belum tampil di Jobs.
+
+**Yang kami minta dari Open Assistant,** untuk Play dan jadwal lokal:
+
+1. Saat tersambung, catat apakah `GET /api/health` menyebut `jobs.local`. Tanpa itu, perilakunya
+   tetap seperti sekarang.
+2. Sebelum automasi mulai, buat `localRunId` (GUID), lalu kirim `POST /api/jobs/local` dengan
+   `robot`, `processName`, `folderId` (dari katalog proses), `trigger`, `machineName`, dan
+   `packageVersion`. Pakai batas waktu pendek (beberapa detik). Automasinya tidak menunggu lebih
+   lama dari itu.
+3. Pakai `id` dari jawaban sebagai nomor job jalan itu (`Custom.Shared.RobotLog.JobId`), supaya
+   setiap baris log membawa `jobId`. Tetap kirim `trigger`.
+4. Saat selesai, kirim `POST /api/jobs/{id}/state`:
+   - `SUCCESSFUL`;
+   - `FAULTED`, dengan pesan galat di `info`;
+   - `STOPPED`, kalau dihentikan.
+5. Petakan `StopJob`, `KillJob`, `PauseJob`, dan `ResumeJob` dengan `jobId` itu ke jalan lokalnya.
+   Jeda dari tombol di PC dilaporkan lewat `pausedJobId` = id itu.
+6. Kalau jawabannya `404` (`ProcessNotFound` atau `RobotNotFound`), atau jaringan gagal, jalankan
+   tanpa job seperti sekarang.
+7. Tetap kirim `busyLocal` di setiap denyut selama jalan lokal.
+
+**Cara menguji sesudah deploy:**
+
+1. Tekan Play di Open Assistant.
+2. Buka Jobs di folder proses itu. Harus ada baris **Running** dengan sumber `Assistant`, robot
+   dan mesin PC itu.
+3. Saat selesai, statusnya harus menjadi Successful atau Faulted. Detail job menampilkan lognya.
+4. Ulangi, lalu tekan **Hentikan** di dasbor selama jalan berlangsung. Jalan di PC harus berhenti
+   dan job menjadi Stopped.
+
+**Diuji di sisi Orchestrator:** 521 unit test, dan E2E 41 cek di backend uji. Yang dicek E2E:
+
+- Job dibuat `201`, dan kiriman ulang dengan `localRunId` yang sama mendapat job yang sama.
+- Job tampil di daftar folder dan detailnya, dan tidak pernah diambil `jobs/next`.
+- Log ber-`jobId` tetap berpemicu `manual`.
+- Stop dari dasbor menghasilkan `StopJob` di denyut, lalu laporan `STOPPED`.
+- Jadwal lokal bersumber `AssistantSchedule`, dan laporan `SUCCESSFUL` menjadikan progres 100.
+- Versi paket lain dicatat tanpa SHA-256, dan `FAULTED` membuat peringatan.
+- Penolakan `400`, `401`, `403`, `404 RobotNotFound`, dan `404 ProcessNotFound`.
+- Robot yang diam membuat job disimpulkan `FAULTED`, lalu laporan asli robot menggantikannya.
+
+Belum diuji dengan Open Assistant sungguhan.
+
+## Check for Updates Open Assistant ke GitHub (8 Des 2026)
+
+**Permintaan untuk tim robot.** Pengguna meminta tombol Periksa Pembaruan di Open Assistant yang
+benar-benar memeriksa rilis di GitHub. Tidak ada perubahan di Orchestrator untuk ini.
+
+Pemeriksanya sudah ada: `Custom.Shared.OpenStudioUpdateChecker`. Ia dipakai tombol di Pengaturan
+Open Assistant dan di dasbor Open Studio. Saat kami cek (8 Des 2026), hasilnya keliru karena
+empat hal berikut.
+
+**Temuan:**
+
+1. **Repo rilis tidak terbaca tanpa login.** `GET
+   https://api.github.com/repos/Fahib16/Studio/releases/latest` tanpa login dijawab `404`
+   (`GET /repos/Fahib16/Studio` juga `404`; repo privat atau belum ada rilis). Pemeriksa
+   menganggap `404` sebagai "Sudah memakai versi terbaru". Akibatnya pengguna diberi tahu
+   versinya terbaru, padahal pemeriksaannya tidak pernah berhasil.
+2. **Versi terkunci di 1.0.0.** `AssemblyVersion("1.0.0.0")` di Open Assistant dan Executor, dan
+   `<Version>1.0.0</Version>` di `OpenStudio.csproj`. Perbandingan dengan tag rilis tidak
+   bermakna sebelum versi itu ikut naik setiap rilis.
+3. **Tombol buka rilis membuka halaman yang salah.** Regex `"(?:html_url|url)"` mengambil
+   kecocokan pertama. Di JSON rilis GitHub, kunci pertama adalah `url`, yaitu URL API
+   (`https://api.github.com/repos/…/releases/<id>`); `html_url` baru datang sesudahnya. Kami
+   pastikan urutan ini pada rilis repo publik. Jadi tombolnya membuka JSON API, bukan halaman
+   rilis. Baca JSON-nya dengan pengurai, bukan regex, lalu ambil `html_url`.
+4. **Hanya membuka halaman rilis.** Belum ada unduh dan pasang.
+
+**Usulan:**
+
+1. **Sumber rilis.** Selama repo itu privat, pemeriksaan tanpa token tidak akan pernah berhasil.
+   Token GitHub juga tidak boleh dibawa di Open Assistant. Ada dua jalan, dan pemilik repo yang
+   memilih:
+   - rilis di repo yang bisa dibaca publik (mis. repo khusus rilis);
+   - manifest JSON di alamat yang bisa dibaca. `OPENSTUDIO_UPDATE_URL` sudah didukung.
+2. **Nomor versi.** Naikkan `AssemblyVersion`/`AssemblyFileVersion` Studio, Assistant, dan
+   Executor setiap rilis, sama dengan tag `vX.Y.Z`. Misalnya diatur di `buat-installer.ps1` atau
+   proses rilisnya.
+3. **Tiga hasil yang jujur:**
+   - ada versi baru;
+   - sudah terbaru;
+   - gagal memeriksa, beserta alasannya: `404`, `403` (batas 60 permintaan per jam per IP tanpa
+     login), tanpa jaringan, atau proxy.
+
+   `404` bukan "sudah terbaru".
+4. **Unduh dan pasang:**
+   - ambil aset `OpenStudioSetup.exe` dari `browser_download_url`;
+   - cocokkan SHA-256-nya dengan `digest` aset di jawaban API GitHub (`"sha256:…"`), dan periksa
+     tanda tangan Authenticode-nya (ada `sign.ps1`);
+   - jalankan pemasang hanya sesudah pengguna setuju, dan jangan saat ada job berjalan (Play
+     lokal maupun job Orchestrator): tunggu sampai robot menganggur;
+   - jangan pernah mematikan verifikasi TLS. Untuk proxy kantor, pakai `WebRequest.DefaultWebProxy`
+     dengan kredensial Windows.
+5. **Pemeriksaan otomatis:** sekali saat mulai, atau sehari sekali, tanpa memblokir UI, dan bisa
+   dimatikan di Pengaturan. Tidak untuk robot unattended: Robot Agent sudah punya pembaruan
+   sendiri lewat Orchestrator (V26, `agent.autoUpdate`).
+6. **Jaringan tanpa akses GitHub (mis. bank).** Sejak V37, Orchestrator menyimpan tautan installer
+   Open Studio per tenant: `GET /api/settings/studio-installer`, boleh dibaca token Open Assistant,
+   jawabannya `{ "url": …, "updatedAt": …, "updatedBy": … }`. Open Assistant yang tersambung bisa
+   menampilkannya sebagai cadangan "Unduh dari Orchestrator". Tautan itu tanpa nomor versi, jadi
+   hanya untuk unduhan manual.
+7. **Tautan yang selalu ke rilis terbaru.** Kalau repo rilisnya publik,
+   `https://github.com/<pemilik>/<repo>/releases/latest/download/OpenStudioSetup.exe` selalu
+   mengarah ke aset rilis terbaru. Admin bisa memasangnya di Tenant › Setelan › Installer Open
+   Studio, supaya tautan di Orchestrator tidak perlu diubah setiap rilis.
 
 ## Wajib ganti kata sandi dan syarat sandi kuat (7 Des 2026, V34)
 
