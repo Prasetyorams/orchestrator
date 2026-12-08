@@ -1200,4 +1200,9 @@ export const JV: Record<string, string> = {
   "Pilih paling sedikit satu peran.": "Pilihen paling sethithik siji peran.",
   "Bisa lebih dari satu; izinnya digabung. Izin setiap peran diatur di tab Peran.":
     "Bisa luwih saka siji; idiné digabung. Idin saben peran diatur ing tab Peran.",
+
+  // lebar kolom tabel bisa diubah
+  "Ubah lebar kolom {0}": "Owahi ambané kolom {0}",
+  "Seret untuk mengubah lebar kolom. Klik ganda untuk mengembalikan lebar bawaan.":
+    "Sèrèt kanggo ngowahi ambané kolom. Klik kaping pindho kanggo mbalèkaké ambané gawan.",
 };

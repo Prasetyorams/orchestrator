@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ChevronDown, ChevronUp, Download, ListFilter, RotateCw, Search, X } from "lucide-react";
 import { FolderRequired, Toolbar } from "@/components/layout/PageLayout";
-import { type Column, DataTable } from "@/components/ui/DataTable";
+import { type Column, DataTable, resetColumnWidths } from "@/components/ui/DataTable";
 import { inputClass } from "@/components/ui/Dialog";
 import { CheckboxList, ColumnPicker, FilterPill, OptionList } from "@/components/ui/Filters";
 import { LEVEL_COLORS } from "@/components/ui/LevelSelect";
@@ -29,6 +29,9 @@ import { cn, logTimeOf } from "@/lib/utils";
 import { errorText } from "@/services/httpClient";
 import { OpenOrchestratorApi } from "@/services/orchestratorApi";
 import type { FolderNode, LogFilters, LogLine, RunTrigger } from "@/types/api";
+
+/** Lebar kolom Catatan disimpan dengan nama tetap: kolomnya bisa disembunyikan dan ditampilkan lagi. */
+const LOG_TABLE_ID = "catatan";
 
 export function LogsPage() {
   return <FolderRequired>{(folder) => <LogsContent folder={folder} />}</FolderRequired>;
@@ -202,12 +205,14 @@ function LogsContent({ folder }: { folder: FolderNode }) {
     }
   }
 
-  /** Semua kembali ke bawaan: saringan, pencarian, kolom, urutan, dan halaman tabel. */
+  /** Semua kembali ke bawaan: saringan, pencarian, kolom, lebar kolom, urutan, dan halaman tabel. */
   function reset() {
     setFilters(INITIAL_FILTERS);
     setSearchText("");
     setQ("");
     setColumns(OPTIONAL_COLUMNS);
+    // Sebelum tabelnya dipasang ulang (reloadKey), supaya yang dibacanya sudah kosong.
+    resetColumnWidths(LOG_TABLE_ID);
     setReloadKey((n) => n + 1);
     try {
       window.localStorage.removeItem(COLUMNS_KEY);
@@ -539,6 +544,7 @@ function LogsContent({ folder }: { folder: FolderNode }) {
             filtered && !log.isLoading ? <Button onClick={reset}>{t("Reset saringan")}</Button> : undefined
           }
           columns={visibleColumns}
+          tableId={LOG_TABLE_ID}
         />
       </Card>
 

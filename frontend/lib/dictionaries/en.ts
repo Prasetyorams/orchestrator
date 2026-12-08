@@ -1287,6 +1287,11 @@ export const EN: Record<string, string> = {
   "Pilih paling sedikit satu peran.": "Select at least one role.",
   "Bisa lebih dari satu; izinnya digabung. Izin setiap peran diatur di tab Peran.":
     "You can select more than one; their permissions are combined. Each role's permissions are set on the Roles tab.",
+
+  // lebar kolom tabel bisa diubah
+  "Ubah lebar kolom {0}": "Resize column {0}",
+  "Seret untuk mengubah lebar kolom. Klik ganda untuk mengembalikan lebar bawaan.":
+    "Drag to resize the column. Double-click to restore the default widths.",
 };
 
 /**

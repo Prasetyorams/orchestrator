@@ -1,10 +1,68 @@
 "use client";
 
-import { type ReactNode, useMemo, useState } from "react";
+import {
+  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { usePathname } from "next/navigation";
 import { ChevronDown, ChevronsUpDown, ChevronUp } from "lucide-react";
 import { Button } from "@/components/ui/primitives";
 import { useT } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
+
+/** Lebar kolom yang diatur pengguna: { [kunci tabel]: { [judul kolom]: px } }. */
+const WIDTHS_KEY = "openorchestrator.tabel.lebar";
+
+/** Kolom tidak bisa disempitkan sampai hilang: judul dan pegangannya harus tetap terlihat. */
+const MIN_WIDTH = 48;
+
+/** Kolom centang: px-5 di kedua sisi ditambah kotak 16px. */
+const SELECT_WIDTH = 56;
+
+type SavedWidths = Record<string, Record<string, number>>;
+
+function readAllWidths(): SavedWidths {
+  try {
+    const value: unknown = JSON.parse(window.localStorage.getItem(WIDTHS_KEY) ?? "null");
+    return value && typeof value === "object" && !Array.isArray(value) ? (value as SavedWidths) : {};
+  } catch {
+    return {};
+  }
+}
+
+function readWidths(table: string): Record<string, number> {
+  const saved: unknown = readAllWidths()[table];
+  if (!saved || typeof saved !== "object") return {};
+
+  // Hanya angka yang masuk akal: isi localStorage bisa diubah dengan tangan.
+  return Object.fromEntries(
+    Object.entries(saved).filter(([, w]) => typeof w === "number" && Number.isFinite(w) && w >= MIN_WIDTH),
+  );
+}
+
+function writeWidths(table: string, widths: Record<string, number> | null) {
+  try {
+    const all = readAllWidths();
+    if (widths) all[table] = widths;
+    else delete all[table];
+    window.localStorage.setItem(WIDTHS_KEY, JSON.stringify(all));
+  } catch {
+    // Tidak tersimpan: lebarnya tetap berlaku sampai halaman ditutup.
+  }
+}
+
+/** Kunci simpanan lebar untuk tabel yang diberi `tableId`. */
+const storageKeyOf = (tableId: string) => `#${tableId}`;
+
+/** Kembalikan lebar kolom tabel bertanda `tableId` ke bawaan, mis. dari tombol "Kembalikan ke bawaan". */
+export function resetColumnWidths(tableId: string) {
+  writeWidths(storageKeyOf(tableId), null);
+}
 
 /**
  * Tabel yang bisa diurut, dihalaman, dan dipilih.
@@ -53,6 +111,12 @@ type Props<T> = {
    * Kolom pertama dan terakhir tetap sejajar dengan tepi kartu.
    */
   isDense?: boolean;
+  /**
+   * Nama tetap untuk menyimpan lebar kolom. Tanpa ini lebar disimpan per
+   * halaman dan susunan judul kolom; berikan untuk tabel yang kolomnya bisa
+   * disembunyikan, supaya lebarnya tidak hilang saat kolom ditampilkan lagi.
+   */
+  tableId?: string;
 };
 
 export function DataTable<T>({
@@ -66,10 +130,121 @@ export function DataTable<T>({
   emptyAction,
   selectionActions,
   isDense = false,
+  tableId,
 }: Props<T>) {
   const { t } = useT();
+  const pathname = usePathname();
 
   const cellSpacing = isDense ? "px-3 first:pl-5 last:pr-5" : "px-5";
+
+  // ---- Lebar kolom ----
+  //
+  // Sebelum ada yang diatur, tabel memakai tata letak otomatis seperti biasa.
+  // Begitu satu kolom diseret, SEMUA kolom mendapat lebar tetap yang diambil
+  // dari layar saat itu, dan sisa ruang di kanan diisi kolom pengisi kosong:
+  // hanya kolom yang diseret yang berubah, tidak ada kolom lain yang ikut
+  // melebar atau menyempit, dan tabel yang lebih lebar dari kartunya bisa
+  // digulir ke samping.
+  const widthsKey = tableId
+    ? storageKeyOf(tableId)
+    : `${pathname}|${columns.map((k) => k.title).join(",")}`;
+  const [widths, setWidths] = useState<Record<string, number>>({});
+  const headers = useRef(new Map<string, HTMLTableCellElement>());
+  const isResizeJustDone = useRef(false);
+
+  // Dibaca sesudah dipasang, bukan saat render pertama: di server tidak ada
+  // localStorage. Layout effect: lebar tersimpan terpasang sebelum dilukis.
+  useLayoutEffect(() => setWidths(readWidths(widthsKey)), [widthsKey]);
+
+  const hasWidths = columns.some((k) => widths[k.title] != null);
+  const isFixed = columns.length > 0 && columns.every((k) => widths[k.title] != null);
+
+  // Kolom yang belum punya lebar (mis. baru ditampilkan lagi lewat pilihan
+  // Kolom) diukur dari tata letak otomatis, lalu tabel kembali ke lebar tetap.
+  useLayoutEffect(() => {
+    if (!hasWidths || isFixed) return;
+
+    setWidths((current) => {
+      const next = { ...current };
+      for (const k of columns) next[k.title] ??= measure(k.title);
+      return next;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasWidths, isFixed]);
+
+  function measure(title: string) {
+    const width = headers.current.get(title)?.getBoundingClientRect().width;
+    // Dibulatkan ke bawah: jumlah yang dibulatkan ke atas bisa melebihi kartu
+    // satu-dua piksel dan memunculkan penggulung samping tanpa alasan.
+    return Math.max(MIN_WIDTH, Math.floor(width ?? 120));
+  }
+
+  function startResize(e: ReactPointerEvent<HTMLDivElement>, title: string) {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+
+    const before = widths;
+    const start: Record<string, number> = {};
+    for (const k of columns) start[k.title] = measure(k.title);
+
+    const startX = e.clientX;
+    let latest = start;
+    let isMoved = false;
+    setWidths(start);
+
+    // Gerakan didengar di window, bukan di pegangan selebar 8px: seretan tetap
+    // jalan walau penunjuk keluar darinya. Penangkapan hanya tambahan (mis.
+    // saat penunjuk lewat di atas iframe) dan boleh gagal.
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Tanpa penangkapan pun seretan tetap berjalan lewat window.
+    }
+
+    // Kursor tetap panah ubah-lebar walau penunjuk keluar dari pegangannya yang sempit.
+    const previousCursor = document.body.style.cursor;
+    document.body.style.cursor = "col-resize";
+
+    const move = (ev: PointerEvent) => {
+      isMoved = isMoved || ev.clientX !== startX;
+      latest = { ...start, [title]: Math.max(MIN_WIDTH, Math.round(start[title] + ev.clientX - startX)) };
+      setWidths(latest);
+    };
+
+    const end = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", end);
+      window.removeEventListener("pointercancel", end);
+      document.body.style.cursor = previousCursor;
+
+      // Klik tanpa geser tidak menyimpan apa pun (dan klik ganda tetap sampai ke pegangannya).
+      if (!isMoved) {
+        setWidths(before);
+        return;
+      }
+
+      writeWidths(widthsKey, latest);
+
+      // Klik yang menyusul seretan jatuh di kepala kolom: itu bukan permintaan mengurutkan.
+      isResizeJustDone.current = true;
+      window.setTimeout(() => (isResizeJustDone.current = false), 0);
+    };
+
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", end);
+    window.addEventListener("pointercancel", end);
+  }
+
+  function resetWidths(e: ReactMouseEvent) {
+    e.stopPropagation();
+    setWidths({});
+    writeWidths(widthsKey, null);
+  }
+
+  // Di tabel rapat, padding kanan kolom terakhir datang dari `last:`; dengan
+  // kolom pengisi, kolom terakhir yang sebenarnya bukan lagi anak terakhir.
+  const lastColumnPadding = (i: number) => isFixed && isDense && i === columns.length - 1 && "pr-5";
 
   // Kolom yang diurut diingat lewat judulnya, bukan urutannya: di tabel yang
   // kolomnya bisa disembunyikan, urutan ke-3 bisa menjadi kolom lain.
@@ -170,7 +345,18 @@ export function DataTable<T>({
       ) : null}
 
       <div className="overflow-x-auto">
-        <table className="w-full text-left text-sm">
+        <table className="w-full text-left text-sm" style={isFixed ? { tableLayout: "fixed" } : undefined}>
+          {isFixed ? (
+            <colgroup>
+              {onSelect ? <col style={{ width: SELECT_WIDTH }} /> : null}
+              {columns.map((k) => (
+                <col key={k.title} style={{ width: widths[k.title] }} />
+              ))}
+              {/* Pengisi: mengambil sisa lebar kartu, nol bila kolom lebih lebar dari kartu. */}
+              <col />
+            </colgroup>
+          ) : null}
+
           <thead>
             <tr className="border-b border-line">
               {onSelect ? (
@@ -185,15 +371,23 @@ export function DataTable<T>({
                 </th>
               ) : null}
 
-              {columns.map((k) => (
+              {columns.map((k, i) => (
                 <th
                   key={k.title}
-                  onClick={() => changeSort(k)}
+                  ref={(el) => {
+                    if (el) headers.current.set(k.title, el);
+                    else headers.current.delete(k.title);
+                  }}
+                  onClick={() => {
+                    if (!isResizeJustDone.current) changeSort(k);
+                  }}
                   className={cn(
-                    "py-2.5 text-xs font-medium uppercase tracking-wide text-muted",
+                    "group/column relative py-2.5 text-xs font-medium uppercase tracking-wide text-muted",
                     cellSpacing,
                     k.sortValue && "cursor-pointer select-none hover:text-ink",
                     k.cssClass,
+                    isFixed && "overflow-hidden",
+                    lastColumnPadding(i),
                   )}
                 >
                   <span className="inline-flex items-center gap-1">
@@ -206,8 +400,23 @@ export function DataTable<T>({
                       )
                     ) : null}
                   </span>
+
+                  <div
+                    role="separator"
+                    aria-orientation="vertical"
+                    aria-label={t("Ubah lebar kolom {0}", t(k.title))}
+                    title={t("Seret untuk mengubah lebar kolom. Klik ganda untuk mengembalikan lebar bawaan.")}
+                    onPointerDown={(e) => startResize(e, k.title)}
+                    onClick={(e) => e.stopPropagation()}
+                    onDoubleClick={resetWidths}
+                    className="group/resize absolute inset-y-0 right-0 flex w-2 cursor-col-resize touch-none select-none justify-end"
+                  >
+                    <span className="my-auto h-1/2 w-px bg-line opacity-0 transition-opacity group-hover/column:opacity-100 group-hover/resize:bg-muted" />
+                  </div>
                 </th>
               ))}
+
+              {isFixed ? <th aria-hidden="true" className="p-0" /> : null}
             </tr>
           </thead>
 
@@ -237,11 +446,24 @@ export function DataTable<T>({
                     </td>
                   ) : null}
 
-                  {columns.map((column) => (
-                    <td key={column.title} className={cn("py-3 align-middle", cellSpacing, column.cssClass)}>
+                  {columns.map((column, i) => (
+                    <td
+                      key={column.title}
+                      className={cn(
+                        "py-3 align-middle",
+                        cellSpacing,
+                        column.cssClass,
+                        // Isi yang lebih lebar dari kolomnya dipotong, bukan menimpa kolom sebelahnya.
+                        // Menu aksi tidak ikut terpotong: ia dipasang di <body> lewat portal.
+                        isFixed && "overflow-hidden",
+                        lastColumnPadding(i),
+                      )}
+                    >
                       {column.cells(row)}
                     </td>
                   ))}
+
+                  {isFixed ? <td aria-hidden="true" className="p-0" /> : null}
                 </tr>
               );
             })}
