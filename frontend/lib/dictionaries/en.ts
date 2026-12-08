@@ -638,6 +638,25 @@ export const EN: Record<string, string> = {
   "Ubah batas waktu sesi": "Change session timeout",
   "Berakhir karena tidak aktif": "Ended due to inactivity",
 
+  // Tautan installer Open Studio (V37)
+  "Installer Open Studio": "Open Studio installer",
+  "Tautan unduh yang tampil untuk semua pengguna di menu profil.": "Download link shown to every user in the profile menu.",
+  "Unduh Installer Open Studio": "Download Open Studio installer",
+  "Unduh Open Studio": "Download Open Studio",
+  "Belum ada tautan installer.": "No installer link yet.",
+  "Tautan installer (URL)": "Installer link (URL)",
+  "Mis. tautan GitHub Release atau server berkas. Kosongkan lalu simpan untuk menghapus tautannya.": "E.g. a GitHub Release or file server link. Clear it and save to remove the link.",
+  "Tautan http tidak terenkripsi; pakai https bila tersedia.": "http links are not encrypted; use https when available.",
+  "Tautan installer Open Studio disimpan.": "Open Studio installer link saved.",
+  "Tautan installer Open Studio dihapus.": "Open Studio installer link removed.",
+  "Ubah tautan installer Studio": "Change Studio installer link",
+  "Tautan installer harus berupa teks.": "The installer link must be text.",
+  "Tautan installer paling panjang 2000 karakter.": "The installer link can be at most 2000 characters.",
+  "Tautan installer tidak boleh berisi spasi.": "The installer link must not contain spaces.",
+  "Tautan installer bukan URL yang sah.": "The installer link is not a valid URL.",
+  "Tautan installer harus diawali https:// atau http://.": "The installer link must start with https:// or http://.",
+  "Tautan installer tidak boleh berisi nama pengguna atau kata sandi.": "The installer link must not contain a username or password.",
+
   // --- unggah paket manual (V17) ---
   "Unggah Paket": "Upload Package",
   "{0} bukan paket. Pilih berkas .nupkg atau .zip.": "{0} isn't a package. Choose a .nupkg or .zip file.",

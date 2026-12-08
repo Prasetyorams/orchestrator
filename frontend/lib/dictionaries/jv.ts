@@ -640,6 +640,25 @@ export const JV: Record<string, string> = {
   "Ubah batas waktu sesi": "Owahi wates wektu sesi",
   "Berakhir karena tidak aktif": "Rampung amarga ora aktif",
 
+  // Tautan installer Open Studio (V37)
+  "Installer Open Studio": "Installer Open Studio",
+  "Tautan unduh yang tampil untuk semua pengguna di menu profil.": "Tautan undhuh sing katon kanggo kabèh pangguna ing menu profil.",
+  "Unduh Installer Open Studio": "Undhuh installer Open Studio",
+  "Unduh Open Studio": "Undhuh Open Studio",
+  "Belum ada tautan installer.": "Durung ana tautan installer.",
+  "Tautan installer (URL)": "Tautan installer (URL)",
+  "Mis. tautan GitHub Release atau server berkas. Kosongkan lalu simpan untuk menghapus tautannya.": "Upamané tautan GitHub Release utawa server berkas. Kosongna banjur simpen kanggo mbusak tautané.",
+  "Tautan http tidak terenkripsi; pakai https bila tersedia.": "Tautan http ora dienkripsi; nganggo https yèn ana.",
+  "Tautan installer Open Studio disimpan.": "Tautan installer Open Studio wis disimpen.",
+  "Tautan installer Open Studio dihapus.": "Tautan installer Open Studio wis dibusak.",
+  "Ubah tautan installer Studio": "Owahi tautan installer Studio",
+  "Tautan installer harus berupa teks.": "Tautan installer kudu awujud teks.",
+  "Tautan installer paling panjang 2000 karakter.": "Tautan installer paling dawa 2000 karakter.",
+  "Tautan installer tidak boleh berisi spasi.": "Tautan installer ora kena ngemot spasi.",
+  "Tautan installer bukan URL yang sah.": "Tautan installer dudu URL sing sah.",
+  "Tautan installer harus diawali https:// atau http://.": "Tautan installer kudu diwiwiti https:// utawa http://.",
+  "Tautan installer tidak boleh berisi nama pengguna atau kata sandi.": "Tautan installer ora kena ngemot jeneng pangguna utawa tembung sandhi.",
+
   // --- unggah paket manual (V17) ---
   "Unggah Paket": "Unggah Pakèt",
   "{0} bukan paket. Pilih berkas .nupkg atau .zip.": "{0} dudu pakèt. Pilih berkas .nupkg utawa .zip.",

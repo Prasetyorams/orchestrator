@@ -4,11 +4,12 @@ import { useQuery } from "@tanstack/react-query";
 import { DataTable } from "@/components/ui/DataTable";
 import { DetailField } from "@/components/ui/DetailField";
 import { Card, CardHeader } from "@/components/ui/primitives";
+import { StudioInstallerCard } from "@/features/settings/StudioInstallerCard";
 import { useT } from "@/lib/i18n";
 import { dateTimeOf } from "@/lib/utils";
 import { OpenOrchestratorApi } from "@/services/orchestratorApi";
 
-/** Setelan › Umum: layanan, isi basis data, lisensi, dan daftar penyewa. Judul dan tabnya dari layout. */
+/** Setelan › Umum: layanan, installer Open Studio, isi basis data, lisensi, dan daftar penyewa. Judul dan tabnya dari layout. */
 export function SettingsPage() {
   const { t } = useT();
 
@@ -29,6 +30,8 @@ export function SettingsPage() {
           <DetailField fallback="..." className="mt-0.5" label={t("Masa berlaku token")} value={t("{0} jam", s.data?.tokenLifetimeHours ?? "-")} />
         </dl>
       </Card>
+
+      <StudioInstallerCard />
 
       <Card>
         <CardHeader title={t("Isi basis data")} />

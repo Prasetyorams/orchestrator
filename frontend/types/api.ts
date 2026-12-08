@@ -324,6 +324,13 @@ export type SessionState = {
   serverTime: string;
 };
 
+/** Tautan unduh installer Open Studio (V37). url null = belum diisi atau sudah dihapus. */
+export type StudioInstallerLink = {
+  url: string | null;
+  updatedAt: string | null;
+  updatedBy: string | null;
+};
+
 /** Tenant › Setelan › Sesi & Keamanan (V18). */
 export type SessionTimeoutSettings = {
   idleTimeoutEnabled: boolean;

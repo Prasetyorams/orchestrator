@@ -56,6 +56,7 @@ import type {
   SessionTimeoutSettings,
   Settings,
   StartOptions,
+  StudioInstallerLink,
   Tenant,
   Trigger,
   UploadLibraryResult,
@@ -114,6 +115,9 @@ export const OpenOrchestratorApi = {
   sessionTimeout: () => get<SessionTimeoutSettings>("/api/settings/session-timeout"),
   saveSessionTimeout: (body: { idleTimeoutEnabled: boolean; idleTimeoutMinutes: number; warningBeforeLogoutMinutes: number }) =>
     put<SessionTimeoutSettings>("/api/settings/session-timeout", body),
+  /** Tautan installer Open Studio (V37): dibaca semua yang sudah masuk, diubah dengan settings.update. null menghapusnya. */
+  studioInstaller: () => get<StudioInstallerLink>("/api/settings/studio-installer"),
+  saveStudioInstaller: (url: string | null) => put<StudioInstallerLink>("/api/settings/studio-installer", { url }),
 
   me: () => get<Profile>("/api/auth/me"),
 

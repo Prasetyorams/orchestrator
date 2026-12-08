@@ -367,6 +367,9 @@ public class PermissionInterceptor implements HandlerInterceptor {
             requires(POST, "/api/users/{username}/ad-unlink", "users.update"),
             requires(GET, "/api/settings/session-timeout", "settings.read"),
             requires(PUT, "/api/settings/session-timeout", "settings.update"),
+            // Tautan installer Studio (V37): dibaca semua yang sudah masuk (menu profil).
+            signedIn(GET, "/api/settings/studio-installer"),
+            requires(PUT, "/api/settings/studio-installer", "settings.update"),
             requires(GET, "/api/audit", "audit.read"),
             requires(GET, "/api/audit/components", "audit.read"));
 

@@ -2,17 +2,19 @@
 
 import { type ComponentType, type ReactNode, useCallback, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronDown, KeyRound, Laptop, LogOut, UserCog } from "lucide-react";
+import { ChevronDown, Download, KeyRound, Laptop, LogOut, UserCog } from "lucide-react";
 import { AssistantDialog, PasswordDialog, ProfileDialog } from "@/components/layout/ProfileDialogs";
 import { rolesOf } from "@/components/ui/RoleBadges";
 import { signOut } from "@/features/session/session";
+import { safeInstallerUrl, STUDIO_INSTALLER_KEY } from "@/features/settings/studioInstaller";
 import { useT } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { OpenOrchestratorApi } from "@/services/orchestratorApi";
 
 /**
  * Menu profil di pojok kanan bilah atas: siapa yang sedang masuk, ubah
- * profil, ubah kata sandi, dan keluar.
+ * profil, ubah kata sandi, unduh Open Studio (kalau admin sudah mengisi
+ * tautannya, V37), dan keluar.
  *
  * Keadaan terbuka-tertutupnya milik TopNav, bukan milik menu ini sendiri:
  * hanya satu menu di bilah atas yang boleh terbuka sekaligus, dan yang tahu
@@ -29,6 +31,9 @@ export function ProfileMenu({
 }) {
   const { t } = useT();
   const me = useQuery({ queryKey: ["me"], queryFn: OpenOrchestratorApi.me });
+  // Tautan installer Studio (V37): setiap pengguna yang sudah masuk boleh membacanya.
+  const installer = useQuery({ queryKey: STUDIO_INSTALLER_KEY, queryFn: OpenOrchestratorApi.studioInstaller, staleTime: 5 * 60_000 });
+  const installerUrl = safeInstallerUrl(installer.data?.url);
   const [dialog, setDialog] = useState<"profile" | "password" | "assistant" | null>(null);
 
   // Stabil, bukan fungsi baru tiap render. Dialog menjalankan ulang efek
@@ -93,6 +98,20 @@ export function ProfileMenu({
           <MenuItem icon={Laptop} onClick={() => open("assistant")}>
             {t("Open Assistant tersambung")}
           </MenuItem>
+          {installerUrl ? (
+            // Tautan biasa, bukan tombol: berkasnya di luar Orchestrator, dibuka di tab baru.
+            <a
+              role="menuitem"
+              href={installerUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={onClose}
+              className="flex w-full items-center gap-2.5 px-4 py-2 text-left text-sm text-ink hover:bg-slate-50"
+            >
+              <Download className="h-4 w-4 text-muted" />
+              {t("Unduh Open Studio")}
+            </a>
+          ) : null}
 
           <div className="my-1 border-t border-line" />
 

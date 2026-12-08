@@ -138,6 +138,7 @@ public class AuditInterceptor implements HandlerInterceptor {
             rule(POST, LOGIN_PATH, "Sesi", "Masuk"),
             rule(POST, "/api/auth/logout", "Sesi", "Keluar"),
             rule(PUT, "/api/settings/session-timeout", "Setelan", "Ubah batas waktu sesi"),
+            rule(PUT, "/api/settings/studio-installer", "Setelan", "Ubah tautan installer Studio"),
             rule(PUT, "/api/auth/me", "Profil", "Ubah"),
             rule(POST, "/api/auth/password", "Profil", "Ganti kata sandi"),
             rule(POST, "/api/auth/assistant/code", "Open Assistant", "Sambungkan", body("machine")),
