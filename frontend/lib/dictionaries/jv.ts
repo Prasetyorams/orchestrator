@@ -762,7 +762,6 @@ export const JV: Record<string, string> = {
   "Diambil robot": "Dijupuk robot",
   "Menyiapkan sesi": "Nyiapaké sesi",
   "Hilang kontak": "Ilang kontak",
-  "percobaan {0}": "jajalan {0}",
   "PID Executor": "PID Executor",
   "Batas waktu": "Wates wektu",
   "{0} menit": "{0} menit",

@@ -768,7 +768,6 @@ export const EN: Record<string, string> = {
   "Diambil robot": "Assigned",
   "Menyiapkan sesi": "Preparing session",
   "Hilang kontak": "Unresponsive",
-  "percobaan {0}": "attempt {0}",
   "PID Executor": "Executor PID",
   "Batas waktu": "Time limit",
   "{0} menit": "{0} minutes",

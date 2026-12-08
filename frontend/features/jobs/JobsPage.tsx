@@ -297,26 +297,14 @@ function JobsContent({ folder }: { folder: FolderNode }) {
           columns={[
             {
               title: "Proses|satu",
-              cells: (j) => (
-                <span className="font-medium">
-                  {j.processName}
-                  {j.attempt && j.attempt > 1 ? (
-                    <span className="ml-2 text-xs font-normal text-muted">{t("percobaan {0}", j.attempt)}</span>
-                  ) : null}
-                </span>
-              ),
+              // Percobaan ke berapa, mesin, dan kode galat ada di rincian pekerjaan (klik ganda),
+              // bukan di bawah nama: tabelnya tetap satu baris per pekerjaan.
+              cells: (j) => <span className="font-medium">{j.processName}</span>,
               sortValue: (j) => j.processName,
             },
             {
               title: "Robot|satu",
-              cells: (j) => (
-                <span className="flex flex-col">
-                  <span>{j.robotName ?? j.targetRobotName ?? "-"}</span>
-                  {j.machineName ?? j.targetMachineName ? (
-                    <span className="text-[11px] text-muted">{j.machineName ?? j.targetMachineName}</span>
-                  ) : null}
-                </span>
-              ),
+              cells: (j) => j.robotName ?? j.targetRobotName ?? "-",
               sortValue: (j) => j.robotName ?? j.targetRobotName,
             },
             {

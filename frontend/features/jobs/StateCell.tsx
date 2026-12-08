@@ -5,7 +5,10 @@ import { Badge } from "@/components/ui/primitives";
 import { useT } from "@/lib/i18n";
 import type { Job } from "@/types/api";
 
-/** Keadaan job, beserta yang sedang ditunggu dari robotnya: jeda, lanjut, atau mati paksa. */
+/**
+ * Keadaan job, beserta yang sedang ditunggu dari robotnya: jeda, lanjut, atau mati paksa.
+ * Kode galat tidak ditampilkan di sini; ia ada di rincian pekerjaan.
+ */
 export function StateCell({ job: j }: { job: Job }) {
   const { t } = useT();
 
@@ -15,7 +18,6 @@ export function StateCell({ job: j }: { job: Job }) {
   else if (j.state === "RUNNING" && !j.pauseRequested && j.paused && j.pauseSource === "dashboard") note = t("Menunggu robot melanjutkan…");
   else if (j.state === "RUNNING" && j.paused && j.pauseSource === "local") note = t("Dijeda di PC robot");
   else if (j.state === "STOPPING" && j.killRequestedAt) note = t("Dimatikan paksa…");
-  else if (j.errorCode) note = j.errorCode;
 
   return (
     <span className="flex flex-col items-start gap-0.5">
