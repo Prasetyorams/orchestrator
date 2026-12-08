@@ -16,8 +16,8 @@ export function dateTimeOf(iso: string | null | undefined) {
 }
 
 /**
- * Waktu baris catatan: "04/12/26 17:45:51.728" (dd/MM/yy HH:mm:ss.SSS), jam
- * setempat format 24 jam, sama di semua bahasa. Milidetik dipotong, bukan
+ * Waktu baris catatan: "04/12/2026 17:45:51" (dd/MM/yyyy HH:mm:ss), jam
+ * setempat format 24 jam, sama di semua bahasa. Pecahan detik dibuang, bukan
  * dibulatkan, supaya tidak pernah melompat ke detik berikutnya.
  */
 export function logTimeOf(iso: string | null | undefined) {
@@ -25,9 +25,8 @@ export function logTimeOf(iso: string | null | undefined) {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "-";
   const two = (n: number) => String(n).padStart(2, "0");
-  const date = `${two(d.getDate())}/${two(d.getMonth() + 1)}/${two(d.getFullYear() % 100)}`;
-  const time = `${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}`;
-  return `${date} ${time}.${String(d.getMilliseconds()).padStart(3, "0")}`;
+  const date = `${two(d.getDate())}/${two(d.getMonth() + 1)}/${d.getFullYear()}`;
+  return `${date} ${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}`;
 }
 
 /**
