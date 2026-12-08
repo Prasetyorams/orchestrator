@@ -969,7 +969,8 @@ Dari VM pun benar: `http://192.168.231.1:8080/assistant/connect` → `http://192
    CSV. Kemampuan `logs.trigger`.
 3. **Penolakan yang bisa diulang:** belum ada kode baru. Yang sudah berlaku: penolakan **sebelum**
    job RUNNING dengan `SessionPreparationFailed` (jalur sesi terkunci) atau `ExecutorStartFailed`
-   diulang otomatis sesuai "percobaan ulang" proses (bawaan 1), dan robot itu dihindari 60 detik.
+   diulang otomatis sesuai "percobaan ulang" proses (bawaan 1; sejak V36, 8 Des 2026, bawaan 0
+   untuk proses baru), dan robot itu dihindari 60 detik.
    Dengan `busyLocal`, klaim memang tidak terjadi selama jalan lokal.
 
 **Cara menguji (VM):**

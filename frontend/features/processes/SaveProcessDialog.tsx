@@ -48,7 +48,8 @@ export function SaveProcessDialog({
   // kosong berarti tanpa batas.
   const [limitMinutes, setLimitMinutes] = useState(initial?.timeoutSeconds ? String(Math.round(initial.timeoutSeconds / 60)) : "");
   const [graceSeconds, setGraceSeconds] = useState(String(initial?.stopGraceSeconds ?? 30));
-  const [retryCount, setRetryCount] = useState(String(initial?.maxRetries ?? 1));
+  // Proses baru tidak diulang otomatis (V36); sama dengan bawaan kolom di DB.
+  const [retryCount, setRetryCount] = useState(String(initial?.maxRetries ?? 0));
   const [priority, setPriority] = useState(initial?.priority ?? "Normal");
   const [error, setError] = useState("");
 
