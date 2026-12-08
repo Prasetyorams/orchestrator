@@ -7,7 +7,7 @@ import { Dialog } from "@/components/ui/Dialog";
 import { getStateLabel } from "@/components/ui/primitives";
 import { getPriorityLabel } from "@/features/jobs/jobLabels";
 import { useT } from "@/lib/i18n";
-import { cn, dateTimeOf } from "@/lib/utils";
+import { cn, dateTimeOf, logTimeOf } from "@/lib/utils";
 import { OpenOrchestratorApi } from "@/services/orchestratorApi";
 import type { Job, JobAttachment } from "@/types/api";
 
@@ -102,7 +102,7 @@ export function DetailDialog({ job: jobSummary, onClose }: { job: Job | null; on
         {log.data?.length ? (
           log.data.map((l) => (
             <div key={l.id} className="flex gap-3 border-b border-line/70 px-3 py-1.5 text-xs last:border-0">
-              <span className="w-32 shrink-0 tabular-nums text-muted">{dateTimeOf(l.loggedAt)}</span>
+              <span className="shrink-0 whitespace-nowrap tabular-nums text-muted">{logTimeOf(l.loggedAt)}</span>
               <span className="w-14 shrink-0 font-medium">{l.level}</span>
               <span className="break-all">{tp(l.message)}</span>
             </div>

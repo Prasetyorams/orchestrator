@@ -16,6 +16,21 @@ export function dateTimeOf(iso: string | null | undefined) {
 }
 
 /**
+ * Waktu baris catatan: "04/12/26 17:45:51.728" (dd/MM/yy HH:mm:ss.SSS), jam
+ * setempat format 24 jam, sama di semua bahasa. Milidetik dipotong, bukan
+ * dibulatkan, supaya tidak pernah melompat ke detik berikutnya.
+ */
+export function logTimeOf(iso: string | null | undefined) {
+  if (!iso) return "-";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "-";
+  const two = (n: number) => String(n).padStart(2, "0");
+  const date = `${two(d.getDate())}/${two(d.getMonth() + 1)}/${two(d.getFullYear() % 100)}`;
+  const time = `${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}`;
+  return `${date} ${time}.${String(d.getMilliseconds()).padStart(3, "0")}`;
+}
+
+/**
  * Tanggal saja ("2026-12-25") menjadi "Jum, 25 Des 2026" menurut bahasa yang dipilih.
  * Dibaca sebagai tanggal LOKAL, bukan UTC: "2026-12-25" tidak boleh bergeser
  * menjadi tanggal 24 di zona yang di belakang UTC.

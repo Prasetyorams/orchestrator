@@ -25,7 +25,7 @@ import {
   ROW_LIMIT,
 } from "@/features/logs/logFilters";
 import { useT } from "@/lib/i18n";
-import { cn, dateTimeOf } from "@/lib/utils";
+import { cn, logTimeOf } from "@/lib/utils";
 import { errorText } from "@/services/httpClient";
 import { OpenOrchestratorApi } from "@/services/orchestratorApi";
 import type { FolderNode, LogFilters, LogLine, RunTrigger } from "@/types/api";
@@ -241,7 +241,7 @@ function LogsContent({ folder }: { folder: FolderNode }) {
     {
       itemKey: "Waktu",
       title: "Waktu",
-      cells: (l) => <span className="whitespace-nowrap tabular-nums text-muted">{dateTimeOf(l.loggedAt)}</span>,
+      cells: (l) => <span className="whitespace-nowrap tabular-nums text-muted">{logTimeOf(l.loggedAt)}</span>,
       sortValue: (l) => l.id,
     },
     { itemKey: "Tingkat", title: "Tingkat", cells: (l) => <Badge value={l.level} />, sortValue: (l) => l.level },
