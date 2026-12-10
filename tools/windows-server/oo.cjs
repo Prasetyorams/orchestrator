@@ -197,9 +197,21 @@ function prepareEnv() {
 function lockDataFolder() {
   // Hanya Administrator dan SYSTEM (akun yang menjalankan tugas). Warisan izin
   // dari C:\ diputus; kalau tidak, grup Users ikut bisa membaca sandinya.
+  //
+  // Hanya foldernya, tanpa /T: hak (OI)(CI) di folder diturunkan Windows sendiri
+  // ke isinya. Dengan /T, icacls juga memutus warisan di tiap berkas tetapi tidak
+  // memberi berkas hak (OI)(CI) itu, sehingga ACL berkas kosong dan tak terbaca
+  // siapa pun, termasuk Administrator dan tugas SYSTEM (EPERM saat 'oo pasang').
+  fs.mkdirSync(DATA, { recursive: true });
   const r = spawnSync("icacls", [DATA, "/inheritance:r", "/grant:r",
-    SID_ADMIN + ":(OI)(CI)F", SID_SYSTEM + ":(OI)(CI)F", "/T", "/Q"], { encoding: "utf8" });
+    SID_ADMIN + ":(OI)(CI)F", SID_SYSTEM + ":(OI)(CI)F", "/Q"], { encoding: "utf8" });
   if (r.status !== 0) failed("icacls tidak bisa membatasi izin folder data:\n" + (r.stdout || "") + (r.stderr || ""));
+  // Isi yang sudah ada kembali hanya mewarisi dari data\: berkas yang dibawa dari
+  // laptop (signing.key) dan berkas yang ACL-nya terlanjur kosong oleh 'oo' lama.
+  if (fs.readdirSync(DATA).length) {
+    const reset = spawnSync("icacls", [path.join(DATA, "*"), "/reset", "/T", "/Q"], { encoding: "utf8" });
+    if (reset.status !== 0) failed("icacls tidak bisa memulihkan izin isi folder data:\n" + (reset.stdout || "") + (reset.stderr || ""));
+  }
   info("  izin     data\\ hanya untuk Administrators dan SYSTEM");
 }
 
@@ -457,8 +469,15 @@ function pidFile(name) {
   return path.join(LOG, name + ".pid");
 }
 
+// Penjaga berjalan sebagai SYSTEM (tugas Task Scheduler). Administrator yang
+// menjalankan 'oo periksa'/'oo hentikan' tidak boleh membuka proses SYSTEM, jadi
+// process.kill(pid, 0) melempar EPERM untuk penjaga yang hidup; hanya ESRCH yang
+// berarti tidak ada. PID di berkas .pid dari sebelum server dinyalakan ulang juga
+// bisa sudah dipakai proses lain, maka yang hidup harus node.exe (penjaga).
 function isAlive(pid) {
-  try { process.kill(pid, 0); return true; } catch { return false; }
+  try { process.kill(pid, 0); } catch (e) { if (e.code !== "EPERM") return false; }
+  const r = spawnSync("tasklist", ["/FI", "PID eq " + pid, "/FO", "CSV", "/NH"], { encoding: "utf8", windowsHide: true });
+  return r.status === 0 && /^"node\.exe",/im.test(r.stdout || "");
 }
 
 function isRunning(name) {
@@ -970,8 +989,10 @@ async function main() {
       info("\n[1/5] Prasyarat");
       checkPrerequisites();
       info("\n[2/5] Setelan");
-      prepareEnv();
+      // Kunci dulu: berkas setelan yang dibuat sesudahnya langsung mewarisi
+      // izin terbatas, dan berkas dari pemasangan yang gagal terbaca lagi.
       lockDataFolder();
+      prepareEnv();
       info("\n[3/5] Basis data");
       createDatabase(options(args, "--superuser") || "postgres");
       if (options(args, "--dump")) restore(options(args, "--dump"));

@@ -76,8 +76,9 @@ juga dibuat di server, bukan dibawa dari laptop.
 
    `oo pasang` melakukan, berurutan:
    1. memeriksa Java 25, Node 22, jar, dan folder dasbor;
-   2. membuat `data\backend.env` (sandi basis data dan `JWT_SECRET` acak) dan
-      `data\dasbor.env`, lalu membatasi `data\` hanya untuk Administrators dan SYSTEM;
+   2. membatasi `data\` hanya untuk Administrators dan SYSTEM (isinya ikut), lalu
+      membuat `data\backend.env` (sandi basis data dan `JWT_SECRET` acak) dan
+      `data\dasbor.env`;
    3. membuat user dan basis data `openorchestrator` — **psql meminta sandi
       superuser `postgres`**; kalau ada `--dump`, memulihkannya;
    4. membuka firewall masuk TCP 8080 dan 3000, mendaftarkan tugas
@@ -108,6 +109,11 @@ juga dibuat di server, bukan dibawa dari laptop.
   (psql/pg_dump meminta sandi user `openorchestrator` — `DB_PASSWORD` di `data\backend.env`).
 
 ## 4. Setelan (`data\backend.env`)
+
+Folder `data\` hanya untuk Administrators dan SYSTEM. Karena UAC, akun admin pun
+ditolak lewat Notepad biasa: buka **Notepad → Run as administrator**, lalu
+*File → Open* `C:\OpenOrchestrator\data\backend.env` (pilih *All Files*). Setelah
+mengubah, jalankan `oo hentikan` lalu `oo mulai`.
 
 Dibaca Spring Boot sebagai `.properties` (`-Dspring.config.import=file:…/backend.env[.properties]`),
 jadi **tanpa tanda kutip**, dan jalur ditulis `C:/…` (garis miring terbalik adalah
