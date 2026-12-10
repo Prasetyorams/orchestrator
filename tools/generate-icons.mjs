@@ -2,12 +2,15 @@
 //
 //   node tools/generate-icons.mjs
 //
-// Bentuknya SAMA dengan frontend/app/icon.svg (dan components/Logo.tsx) —
-// kotak oranye bergradien dengan cincin armada putus-putus, empat sumbu,
-// inti berlian, dan empat simpul robot — dan digambar ulang di sini sebagai
-// piksel, bukan diambil dari SVG-nya: tidak ada pengubah SVG ke PNG di Node
-// tanpa memasang paket. Kalau bentuk di icon.svg berubah, ubah juga
-// konstanta di bawah ini.
+// Bentuknya SAMA dengan frontend/app/icon.svg (dan components/layout/Logo.tsx) —
+// monogram O: ubin navy, cincin putih, dan tiga simpul robot oranye di
+// cincinnya — dan digambar ulang di sini sebagai piksel, bukan diambil dari
+// SVG-nya: tidak ada pengubah SVG ke PNG di Node tanpa memasang paket. Kalau
+// bentuk di icon.svg berubah, ubah juga konstanta di bawah ini.
+//
+// Satu keluarga dengan ikon Open Studio (S) dan Open Assistant (A) di repo
+// Studio (Custom.Shared/Resources/Brand.xaml): ubin, tebal garis, dan ukuran
+// simpulnya sama.
 //
 // Kenapa masih perlu .ico dan .png padahal sudah ada .svg:
 //   - peramban tetap meminta /favicon.ico sendiri (dan mencatat 404 kalau
@@ -28,38 +31,21 @@ const APP = join(dirname(fileURLToPath(import.meta.url)), "..", "frontend", "app
 // Bentuk — koordinat viewBox 120 x 120 berkas aslinya, persis icon.svg
 // ---------------------------------------------------------------------
 
-/** Yang digambar: kotak latar 8..112. Tepi transparan di luarnya dipangkas, seperti viewBox icon.svg. */
+/** Yang digambar: ubin latar 8..112. Tepi transparan di luarnya dipangkas, seperti viewBox icon.svg. */
 const VIEW_SIZE = { dari: 8, lebar: 104 };
 
-const BACKGROUND = { x: 8, y: 8, lebar: 104, tinggi: 104, sudut: 28 };
+const BACKGROUND = { x: 8, y: 8, lebar: 104, tinggi: 104, sudut: 26 };
+const NAVY = [0x0f, 0x17, 0x2a];
 
-/** Gradien linear diagonal (8,8) → (112,112), diinterpolasi di sRGB seperti peramban. */
-const GRADIENT = [
-  [0, [0xff, 0x6b, 0x3d]],
-  [0.52, [0xea, 0x43, 0x17]],
-  [1, [0xb8, 0x29, 0x05]],
-];
+/** Cincin huruf O: garis putih setebal 9 di lingkaran berjari-jari 28. */
+const RING = { cx: 60, cy: 60, r: 28, tebal: 9 };
 
-/** Cincin putus-putus: garis 14, jeda 10, ujung bulat, mulai dari arah jam 3 searah jarum jam. */
-const RING_PATH = { cx: 60, cy: 60, r: 34, tebal: 4.5, opasitas: 0.45, garis: 14, jeda: 10 };
-
-/** Empat sumbu, setebal 6 dengan ujung bulat. */
-const AXES = [
-  [[60, 24], [60, 42]],
-  [[60, 78], [60, 96]],
-  [[24, 60], [42, 60]],
-  [[78, 60], [96, 60]],
-];
-const AXIS_WIDTH = 6;
-
-/** Kotak 34 x 34 bersudut 8, diputar 45° di pusat. */
-const DIAMOND = { cx: 60, cy: 60, setengah: 17, sudut: 8 };
-
-const DOT_RADIUS = 6.5;
-const NODES = [[60, 24], [96, 60], [60, 96], [24, 60]];
+/** Tiga simpul robot di cincin: atas, kanan bawah, kiri bawah (120° terpisah). */
+const NODE_RADIUS = 9;
+const NODES = [[60, 32], [84.25, 74], [35.75, 74]];
 
 const WHITE = [255, 255, 255];
-const CORE = [0xea, 0x43, 0x17];
+const ORANGE = [0xea, 0x43, 0x17];
 
 // ---------------------------------------------------------------------
 // Uji titik
@@ -76,92 +62,17 @@ function insideBox(x, y, kx, ky, width, height, angle) {
   return (x - cx) ** 2 + (y - cy) ** 2 <= angle ** 2;
 }
 
-function distanceToSegment(x, y, [ax, ay], [bx, by]) {
-  const dx = bx - ax;
-  const dy = by - ay;
-  const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy)));
-  return Math.hypot(x - (ax + t * dx), y - (ay + t * dy));
-}
-
-/**
- * Di salah satu ruas garis putus-putus cincin?
- *
- * Ujung bulat SVG = cakram setengah tebal di kedua ujung ruas, jadi semua
- * titiknya tetap berjarak paling jauh setengah tebal dari lingkaran — itu
- * saringan pertamanya. Pola tidak habis dibagi keliling, jadi ruas terakhir
- * disusul jeda yang lebih panjang sebelum kembali ke ruas pertama.
- */
-function insideRing(x, y) {
-  const { cx, cy, r, tebal: thickness, garis: line, jeda: pauseDuration } = RING_PATH;
-  const half = thickness / 2;
-  const dx = x - cx;
-  const dy = y - cy;
-
-  if (Math.abs(Math.hypot(dx, dy) - r) > half) return false;
-
-  let angle = Math.atan2(dy, dx);
-  if (angle < 0) angle += 2 * Math.PI;
-
-  const perimeter = 2 * Math.PI * r;
-  const position = angle * r;
-
-  for (let start = 0; start < perimeter; start += line + pauseDuration) {
-    const end = Math.min(start + line, perimeter);
-    if (position >= start && position <= end) return true;
-
-    for (const endX of [start, end]) {
-      const a = endX / r;
-      if (Math.hypot(x - (cx + r * Math.cos(a)), y - (cy + r * Math.sin(a))) <= half) return true;
-    }
-  }
-
-  return false;
-}
-
-function insideDiamond(x, y) {
-  const { cx, cy, setengah: half, sudut: angle } = DIAMOND;
-  const cos = Math.SQRT1_2;
-  const dx = x - cx;
-  const dy = y - cy;
-
-  // Putar balik 45°, lalu uji sebagai kotak biasa di sekitar titik pusat.
-  const rx = dx * cos + dy * cos;
-  const ry = -dx * cos + dy * cos;
-
-  return insideBox(rx, ry, -half, -half, 2 * half, 2 * half, angle);
-}
-
-function gradientColor(x, y) {
-  const t = Math.max(0, Math.min(1, (x - 8 + (y - 8)) / 208));
-
-  for (let i = 1; i < GRADIENT.length; i++) {
-    const [t1, w1] = GRADIENT[i];
-    const [t0, w0] = GRADIENT[i - 1];
-    if (t <= t1) return blend(w0, w1, (t - t0) / (t1 - t0));
-  }
-
-  return GRADIENT.at(-1)[1];
-}
-
-function blend([r0, g0, b0], [r1, g1, b1], t) {
-  return [r0 + (r1 - r0) * t, g0 + (g1 - g0) * t, b0 + (b1 - b0) * t];
-}
-
 /**
  * Warna satu cuplikan, atau null kalau di luar latar. Lapisannya berurutan
- * sama dengan icon.svg: latar, cincin (putih 45%), sumbu, berlian, inti,
- * simpul.
+ * sama dengan icon.svg: ubin, cincin, simpul.
  */
 function sampleColor(x, y, backgroundRadius) {
   if (!insideBox(x, y, BACKGROUND.x, BACKGROUND.y, BACKGROUND.lebar, BACKGROUND.tinggi, backgroundRadius)) return null;
 
-  let color = gradientColor(x, y);
+  let color = NAVY;
 
-  if (insideRing(x, y)) color = blend(color, WHITE, RING_PATH.opasitas);
-  if (AXES.some(([a, b]) => distanceToSegment(x, y, a, b) <= AXIS_WIDTH / 2)) color = WHITE;
-  if (insideDiamond(x, y)) color = WHITE;
-  if (Math.hypot(x - 60, y - 60) <= DOT_RADIUS) color = CORE;
-  if (NODES.some(([sx, sy]) => Math.hypot(x - sx, y - sy) <= DOT_RADIUS)) color = WHITE;
+  if (Math.abs(Math.hypot(x - RING.cx, y - RING.cy) - RING.r) <= RING.tebal / 2) color = WHITE;
+  if (NODES.some(([sx, sy]) => Math.hypot(x - sx, y - sy) <= NODE_RADIUS)) color = ORANGE;
 
   return color;
 }
