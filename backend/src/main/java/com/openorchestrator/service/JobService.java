@@ -153,6 +153,9 @@ public class JobService {
 
         String sessionPolicy = SessionPolicies.storedOverride(request.sessionPolicy());
 
+        Integer pendingTimeout = PendingTimeouts.validate(request.pendingTimeoutMinutes(),
+                request.pendingTimeoutMalformed());
+
         String priority = JobPriorities.parse(request.priority() == null ? JobPriorities.INHERITED : request.priority())
                 .orElseThrow(() -> ApiException.badRequest("Prioritas tidak dikenal: '" + request.priority()
                         + "'. Pilih Low, Normal, High, atau Inherited."));
@@ -197,10 +200,13 @@ public class JobService {
 
             jobRepository.insert(new JobRepository.NewJob(jobId, tenantId, folder, request.processName(),
                     request.robotName(), request.machineName(), runtimeType, request.source(), priority, info,
-                    request.inputJson(), null, sessionPolicy));
+                    request.inputJson(), null, sessionPolicy, pendingTimeout));
 
             logRepository.insertSystemEntry(tenantId,
-                    "Pekerjaan dijadwalkan untuk " + request.processName() + ".", request.processName(), jobId);
+                    "Pekerjaan dijadwalkan untuk " + request.processName() + "."
+                            + (pendingTimeout == null ? ""
+                                    : " Batas waktu menunggu: " + PendingTimeouts.describe(pendingTimeout) + "."),
+                    request.processName(), jobId);
             events.publishEvent(new AgentPushEvents.JobQueued(jobId));
 
             jobIds.add(jobId);
@@ -246,7 +252,8 @@ public class JobService {
 
         return new CreateJobRequest(processName, request.robotName(), machineName, request.source(),
                 request.priority(), request.inputJson(), folderId, request.runtimeType(), request.count(),
-                request.countMalformed(), null, null, request.sessionPolicy());
+                request.countMalformed(), null, null, request.sessionPolicy(), request.pendingTimeoutMinutes(),
+                request.pendingTimeoutMalformed());
     }
 
     /**
@@ -305,7 +312,9 @@ public class JobService {
                 targetRobot, targetMachine,
                 (String) job.get("runtimeType"), RESTART_SOURCE, (String) job.get("priority"),
                 "Dijalankan ulang dari pekerjaan " + jobId + ". Menunggu robot yang tersedia.",
-                (String) job.get("inputJson"), jobId, (String) job.get("sessionPolicy")));
+                (String) job.get("inputJson"), jobId, (String) job.get("sessionPolicy"),
+                // Batas waktu menunggu ikut, dihitung lagi sejak job ulangannya dibuat.
+                job.get("pendingTimeoutMinutes") instanceof Number minutes ? minutes.intValue() : null));
 
         logRepository.insertSystemEntry(tenantId, "Pekerjaan dijalankan ulang dari " + jobId + ".", processName,
                 newJobId);

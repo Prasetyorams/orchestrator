@@ -211,6 +211,8 @@ export const OpenOrchestratorApi = {
     count?: number;
     /** Sesi sesudah job (V23): Logoff atau KeepLoggedIn; kosong = ikut setelan robot. */
     sessionPolicy?: string;
+    /** Batas waktu menunggu (V40), 1–43200 menit; kosong = tanpa batas waktu. */
+    pendingTimeoutMinutes?: number;
     inputJson?: string;
     source?: string;
   }) => post<{ ok: boolean; id: string; ids: string[] }>("/api/jobs", body),
@@ -392,6 +394,8 @@ export const OpenOrchestratorApi = {
     itemsActivationThreshold?: number;
     maxNumberOfPendingAndRunningJobsAllowed?: number;
     checkIntervalSeconds?: number;
+    /** Batas waktu menunggu job-nya (V40), hanya pemicu waktu; null = tanpa batas waktu. */
+    pendingTimeoutMinutes?: number | null;
   }) => post<{ ok: boolean; nextRunAt: string }>("/api/triggers", body),
   toggleTrigger: (name: string, folderId: string) =>
     api

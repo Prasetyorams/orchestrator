@@ -29,6 +29,9 @@ import java.util.Map;
  * @param processId      proses lewat id-nya (V12); kalau dikirim, ia yang menentukan nama dan foldernya
  * @param machineId      mesin lewat id-nya (V12); kalau dikirim, ia yang menentukan {@code machineName}
  * @param sessionPolicy  kebijakan sesi sesudah job (V23): Inherited (kosong), Logoff, atau KeepLoggedIn
+ * @param pendingTimeoutMinutes batas waktu menunggu (V40): job yang masih PENDING sesudah sekian menit
+ *                       ditandai gagal; null = tanpa batas waktu
+ * @param pendingTimeoutMalformed {@code pendingTimeoutMinutes} dikirim tapi bukan bilangan bulat
  */
 public record CreateJobRequest(
         String processName,
@@ -43,13 +46,20 @@ public record CreateJobRequest(
         boolean countMalformed,
         String processId,
         String machineId,
-        String sessionPolicy) {
+        String sessionPolicy,
+        Integer pendingTimeoutMinutes,
+        boolean pendingTimeoutMalformed) {
 
     static final String DEFAULT_SOURCE = "Manual";
 
     public static CreateJobRequest fromBody(Map<String, Object> body) {
         Object rawCount = RequestBodies.valueOf(body, "count");
         Integer count = strictInteger(rawCount);
+
+        // Kosong ("" atau null) = tanpa batas waktu menunggu, bukan salah isi.
+        Object rawPendingTimeout = RequestBodies.valueOf(body, "pendingTimeoutMinutes");
+        if (rawPendingTimeout instanceof String text && text.isBlank()) rawPendingTimeout = null;
+        Integer pendingTimeout = strictInteger(rawPendingTimeout);
 
         return new CreateJobRequest(
                 RequestBodies.trimmedText(body, "processName"),
@@ -64,7 +74,9 @@ public record CreateJobRequest(
                 rawCount != null && count == null,
                 RequestBodies.trimmedText(body, "processId"),
                 RequestBodies.trimmedText(body, "machineId"),
-                RequestBodies.trimmedText(body, "sessionPolicy"));
+                RequestBodies.trimmedText(body, "sessionPolicy"),
+                pendingTimeout,
+                rawPendingTimeout != null && pendingTimeout == null);
     }
 
     /**

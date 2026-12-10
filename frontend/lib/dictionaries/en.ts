@@ -1310,6 +1310,21 @@ export const EN: Record<string, string> = {
   "Ubah lebar kolom {0}": "Resize column {0}",
   "Seret untuk mengubah lebar kolom. Klik ganda untuk mengembalikan lebar bawaan.":
     "Drag to resize the column. Double-click to restore the default widths.",
+  // batas waktu menunggu job (V40)
+  "Jadwalkan akhir eksekusi job": "Schedule ending of job execution",
+  "Batas waktu job menunggu robot. Job yang belum diambil robot sampai batas ini dihentikan dan dicatat gagal.":
+    "How long a job may wait for a robot. A job no robot has picked up by then is stopped and recorded as failed.",
+  "Hentikan job yang masih menunggu (pending) sesudah": "Stop the job if it is still pending after",
+  "hari": "days",
+  "jam": "hours",
+  "menit": "minutes",
+  "Dihitung sejak job dibuat. Job yang belum diambil robot sampai batas ini dihentikan dan dicatat gagal (PendingTimeout). Job yang sudah berjalan tidak terpengaruh.":
+    "Counted from when the job is created. A job no robot has picked up by then is stopped and recorded as failed (PendingTimeout). Jobs that are already running are not affected.",
+  "Tanpa batas waktu: job menunggu sampai ada robot yang tersedia.": "No time limit: the job waits until a robot is available.",
+  "Isi hari, jam, dan menit dengan bilangan bulat.": "Enter whole numbers for days, hours, and minutes.",
+  "Batas waktu menunggu paling sedikit 1 menit.": "The pending timeout must be at least 1 minute.",
+  "Batas waktu menunggu paling lama 30 hari.": "The pending timeout can be at most 30 days.",
+  "Batas waktu menunggu": "Pending timeout",
 };
 
 /**
@@ -1848,4 +1863,10 @@ export const PESAN_EN: Record<string, string> = {
   "Batas berisiko harus lebih pendek dari SLA.": "The risk SLA must be shorter than the SLA.",
   "Pilih proses di folder antrean ini.": "Choose a process in this queue's folder.",
   "Rentang waktu tidak dikenal.": "Unknown time range.",
+  // batas waktu menunggu job (V40)
+  "Batas waktu menunggu harus bilangan bulat 1 sampai 43200 menit (30 hari), atau kosong untuk tanpa batas waktu.":
+    "The pending timeout must be a whole number from 1 to 43200 minutes (30 days), or empty for no time limit.",
+  "Batas waktu menunggu habis ({0}); tidak ada robot yang mengambil job ini.":
+    "The pending timeout expired ({0}); no robot picked up this job.",
+  "Pekerjaan dijadwalkan untuk {0}. Batas waktu menunggu: {1}.": "Job scheduled for {0}. Pending timeout: {1}.",
 };

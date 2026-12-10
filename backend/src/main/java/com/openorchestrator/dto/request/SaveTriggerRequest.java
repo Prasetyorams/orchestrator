@@ -24,6 +24,8 @@ import java.util.UUID;
  * @param sessionPolicy kebijakan sesi sesudah job (V23): Inherited (kosong), Logoff, atau KeepLoggedIn
  * @param queueName  {@code type = "Queue"} (V25): antrean yang dipantau, di folder yang sama dengan prosesnya.
  *                   Cron dan selang diabaikan; angka-angkanya bawaan 1, 1, 1, dan 30 detik.
+ * @param pendingTimeoutMinutes batas waktu menunggu job yang dibuatnya (V40); null = tanpa batas waktu.
+ *                   Hanya pemicu waktu (selang dan cron); pemicu antrean membatasi job aktifnya sendiri.
  */
 public record SaveTriggerRequest(
         @NotNull(message = "Nama pemicu wajib diisi.")
@@ -47,7 +49,8 @@ public record SaveTriggerRequest(
         Integer minNumberOfItems,
         Integer itemsActivationThreshold,
         Integer maxNumberOfPendingAndRunningJobsAllowed,
-        Integer checkIntervalSeconds) {
+        Integer checkIntervalSeconds,
+        Integer pendingTimeoutMinutes) {
 
     static final String CRON_TYPE = "Cron";
     static final String INTERVAL_TYPE = "Time";
@@ -75,6 +78,7 @@ public record SaveTriggerRequest(
             maxNumberOfPendingAndRunningJobsAllowed = maxNumberOfPendingAndRunningJobsAllowed == null
                     ? 1 : maxNumberOfPendingAndRunningJobsAllowed;
             checkIntervalSeconds = checkIntervalSeconds == null ? DEFAULT_CHECK_INTERVAL_SECONDS : checkIntervalSeconds;
+            pendingTimeoutMinutes = null;
         } else {
             queueName = null;
             minNumberOfItems = null;
@@ -106,6 +110,7 @@ public record SaveTriggerRequest(
     public TriggerDefinition toDefinition(UUID resolvedCalendarId, String storedSessionPolicy) {
         return new TriggerDefinition(name, processName, robotName, type, cron, intervalMinutes, enabled,
                 priority, timezone, runtimeType, resolvedCalendarId, storedSessionPolicy, queueName, minNumberOfItems,
-                itemsActivationThreshold, maxNumberOfPendingAndRunningJobsAllowed, checkIntervalSeconds);
+                itemsActivationThreshold, maxNumberOfPendingAndRunningJobsAllowed, checkIntervalSeconds,
+                pendingTimeoutMinutes);
     }
 }

@@ -51,13 +51,13 @@ class TriggerFiringServiceTest {
 
     private DueTrigger dueTrigger(String cron, String priority) {
         return new DueTrigger(UUID.randomUUID(), tenantId, folderId, "Harian", "Tagihan", null, 30, cron, priority,
-                "UTC", null, OffsetDateTime.parse("2026-09-27T09:59:00Z"), null);
+                "UTC", null, OffsetDateTime.parse("2026-09-27T09:59:00Z"), null, null);
     }
 
     /** Pemicu harian 07:00 dengan kalender, yang jadwalnya {@code slot}. */
     private DueTrigger withCalendar(String cron, int interval, String zone, String slot) {
         return new DueTrigger(UUID.randomUUID(), tenantId, folderId, "Harian", "Tagihan", null, interval, cron, "Normal",
-                zone, calendars.id, OffsetDateTime.parse(slot), null);
+                zone, calendars.id, OffsetDateTime.parse(slot), null, null);
     }
 
     private boolean logMentions(String text) {
@@ -79,10 +79,24 @@ class TriggerFiringServiceTest {
         assertEquals("Trigger", jobArgs.get(7));
         assertEquals("Normal", jobArgs.get(8), "prioritas kosong berarti Normal");
         assertEquals("Dijadwalkan oleh pemicu 'Harian'.", jobArgs.get(9));
+        assertNull(jobArgs.get(17), "tanpa batas waktu menunggu");
 
         assertEquals(List.of(OffsetDateTime.parse("2026-09-27T10:30:00Z")), triggers.recordedNextRuns);
         assertEquals(1, database.statementsContaining("INSERT INTO logs").size());
         assertTrue(triggers.disabledIds.isEmpty());
+    }
+
+    @Test
+    @DisplayName("batas waktu menunggu pemicu (V40) ikut ke job yang dijadwalkannya")
+    void pendingTimeoutIsCopiedToJob() {
+        DueTrigger due = dueTrigger(null, null);
+        triggers.locked = Optional.of(new DueTrigger(due.id(), due.tenantId(), due.folderId(), due.name(),
+                due.processName(), due.robotName(), due.intervalMinutes(), due.cron(), due.priority(), due.timezone(),
+                due.calendarId(), due.nextRunAt(), due.sessionPolicy(), 120));
+
+        firingService.fireIfDue(due.id());
+
+        assertEquals(120, database.argumentsOf("INSERT INTO jobs").get(17));
     }
 
     @Test

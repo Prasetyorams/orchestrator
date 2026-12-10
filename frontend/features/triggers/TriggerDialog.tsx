@@ -5,6 +5,11 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { Dialog, inputClass, LabeledInput } from "@/components/ui/Dialog";
 import { Button, ErrorNotice } from "@/components/ui/primitives";
 import { getSessionPolicyLabel, SESSION_HINTS, SESSION_OPTIONS } from "@/features/jobs/jobLabels";
+import {
+  PendingTimeoutField,
+  pendingTimeoutFromMinutes,
+  pendingTimeoutMinutes,
+} from "@/features/jobs/PendingTimeoutField";
 import { usePermissions } from "@/hooks/usePermissions";
 import { useT } from "@/lib/i18n";
 import { errorText } from "@/services/httpClient";
@@ -72,6 +77,10 @@ export function TriggerDialog({
   const [priority, setPriority] = useState(initial?.priority ?? "Normal");
   const [calendar, setCalendar] = useState(initial?.calendarId ?? "");
   const [session, setSession] = useState(initial?.sessionPolicy ?? "");
+  // "Schedule ending of job execution" (V40), hanya pemicu waktu: pemicu antrean
+  // sudah membatasi job menunggunya sendiri.
+  const [pendingTimeout, setPendingTimeout] = useState(() => pendingTimeoutFromMinutes(initial?.pendingTimeoutMinutes));
+  const [isSent, setSent] = useState(false);
   const [error, setError] = useState("");
 
   // Penyunting pemicu boleh membaca daftar kalender (triggers.read cukup).
@@ -87,9 +96,12 @@ export function TriggerDialog({
   });
 
   function send() {
+    setSent(true);
+    const pendingLimit = pendingTimeoutMinutes(pendingTimeout);
     if (!name.trim()) return setError(t("Nama pemicu wajib diisi."));
     if (!processName) return setError(t("Pilih prosesnya dulu."));
     if (isQueueTrigger && !queue) return setError(t("Pilih antreannya dulu."));
+    if (!isQueueTrigger && pendingLimit.error) return setError(t(pendingLimit.error));
 
     save.mutate({
       name: name.trim(),
@@ -111,9 +123,11 @@ export function TriggerDialog({
             maxNumberOfPendingAndRunningJobsAllowed: Number(maxJobs) || 1,
             checkIntervalSeconds: Number(checkInterval) || 30,
           }
-        : isCronTrigger
-          ? { cron: cron.trim() }
-          : { intervalMinutes: Number(runIntervalMinutes) || 60 }),
+        : {
+            ...(isCronTrigger ? { cron: cron.trim() } : { intervalMinutes: Number(runIntervalMinutes) || 60 }),
+            // null juga dikirim: melepas batasnya harus tersimpan.
+            pendingTimeoutMinutes: pendingLimit.minutes,
+          }),
     });
   }
 
@@ -310,6 +324,13 @@ export function TriggerDialog({
           ))}
         </select>
       </LabeledInput>
+
+      {!isQueueTrigger ? (
+        <section className="mb-3 rounded-lg border border-line px-3 pt-3">
+          <h3 className="mb-2 text-xs font-medium text-muted">{t("Jadwalkan akhir eksekusi job")}</h3>
+          <PendingTimeoutField id="pemicu-batas-menunggu" value={pendingTimeout} onChange={setPendingTimeout} showError={isSent} />
+        </section>
+      ) : null}
 
       <ErrorNotice message={error} />
     </Dialog>

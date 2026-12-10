@@ -25,7 +25,7 @@ public class TriggerRepository {
             priority, timezone, runtime_type, enabled, next_run_at, last_run_at, created_at, folder_id,
             calendar_id, (SELECT c.name FROM calendars c WHERE c.id = triggers.calendar_id) AS calendar_name,
             session_policy, queue_name, min_number_of_items, items_activation_threshold,
-            max_number_of_pending_and_running_jobs_allowed, check_interval_seconds
+            max_number_of_pending_and_running_jobs_allowed, check_interval_seconds, pending_timeout_minutes
             """;
 
     /** Jadwal sebuah pemicu: cukup untuk menghitung waktu jalan berikutnya; pemicu antrean tidak punya. */
@@ -45,10 +45,15 @@ public class TriggerRepository {
                                   OffsetDateTime nextRunAt) {
     }
 
-    /** Pemicu yang sudah waktunya jalan, beserta yang dibutuhkan untuk menjadwalkan pekerjaannya. */
+    /**
+     * Pemicu yang sudah waktunya jalan, beserta yang dibutuhkan untuk menjadwalkan pekerjaannya.
+     *
+     * @param pendingTimeoutMinutes batas waktu menunggu job-nya (V40); null = tanpa batas waktu
+     */
     public record DueTrigger(UUID id, UUID tenantId, UUID folderId, String name, String processName,
                              String robotName, int intervalMinutes, String cron, String priority,
-                             String timezone, UUID calendarId, OffsetDateTime nextRunAt, String sessionPolicy) {
+                             String timezone, UUID calendarId, OffsetDateTime nextRunAt, String sessionPolicy,
+                             Integer pendingTimeoutMinutes) {
     }
 
     private final Database database;
@@ -166,6 +171,7 @@ public class TriggerRepository {
                        priority = ?, timezone = ?, runtime_type = ?, calendar_id = ?, session_policy = ?,
                        queue_name = ?, min_number_of_items = ?, items_activation_threshold = ?,
                        max_number_of_pending_and_running_jobs_allowed = ?, check_interval_seconds = ?,
+                       pending_timeout_minutes = ?,
                        last_checked_at = NULL
                  WHERE tenant_id = ? AND folder_id = ? AND name = ?
                 """, trigger.processName(), trigger.robotName(), trigger.type(), trigger.cron(),
@@ -173,7 +179,7 @@ public class TriggerRepository {
                 trigger.priority(), trigger.timezone(), trigger.runtimeType(), trigger.calendarId(),
                 trigger.sessionPolicy(), trigger.queueName(), trigger.minNumberOfItems(),
                 trigger.itemsActivationThreshold(), trigger.maxNumberOfPendingAndRunningJobsAllowed(),
-                trigger.checkIntervalSeconds(), tenantId, folderId, trigger.name());
+                trigger.checkIntervalSeconds(), trigger.pendingTimeoutMinutes(), tenantId, folderId, trigger.name());
     }
 
     public void insert(UUID tenantId, UUID folderId, TriggerDefinition trigger, OffsetDateTime nextRunAt) {
@@ -183,14 +189,15 @@ public class TriggerRepository {
                      interval_minutes, enabled, next_run_at, created_at,
                      priority, timezone, runtime_type, calendar_id, session_policy,
                      queue_name, min_number_of_items, items_activation_threshold,
-                     max_number_of_pending_and_running_jobs_allowed, check_interval_seconds)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, now(), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                     max_number_of_pending_and_running_jobs_allowed, check_interval_seconds,
+                     pending_timeout_minutes)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, now(), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """, UUID.randomUUID(), tenantId, folderId, trigger.name(), trigger.processName(),
                 trigger.robotName(), trigger.type(), trigger.cron(), trigger.intervalMinutes(), trigger.enabled(),
                 nextRunAt, trigger.priority(), trigger.timezone(), trigger.runtimeType(), trigger.calendarId(),
                 trigger.sessionPolicy(), trigger.queueName(), trigger.minNumberOfItems(),
                 trigger.itemsActivationThreshold(), trigger.maxNumberOfPendingAndRunningJobsAllowed(),
-                trigger.checkIntervalSeconds());
+                trigger.checkIntervalSeconds(), trigger.pendingTimeoutMinutes());
     }
 
     public void setEnabled(UUID tenantId, UUID folderId, String name, boolean enabled, OffsetDateTime nextRunAt) {
@@ -234,7 +241,8 @@ public class TriggerRepository {
     public Optional<DueTrigger> lockIfDue(UUID triggerId) {
         return database.query("""
                 SELECT id, tenant_id, folder_id, name, process_name, robot_name,
-                       interval_minutes, cron, priority, timezone, calendar_id, next_run_at, session_policy
+                       interval_minutes, cron, priority, timezone, calendar_id, next_run_at, session_policy,
+                       pending_timeout_minutes
                   FROM triggers
                  WHERE id = ?
                    AND enabled = TRUE
@@ -254,7 +262,8 @@ public class TriggerRepository {
                         rs.getString("timezone"),
                         rs.getObject("calendar_id", UUID.class),
                         rs.getObject("next_run_at", OffsetDateTime.class),
-                        rs.getString("session_policy")),
+                        rs.getString("session_policy"),
+                        rs.getObject("pending_timeout_minutes", Integer.class)),
                 triggerId).stream().findFirst();
     }
 

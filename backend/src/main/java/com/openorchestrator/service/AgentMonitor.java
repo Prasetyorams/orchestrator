@@ -26,6 +26,7 @@ public class AgentMonitor {
     @Scheduled(initialDelayString = "${openorchestrator.scheduler.initial-delay}",
             fixedDelayString = "${openorchestrator.agent.monitor-interval}")
     public void runCycle() {
+        run("batas waktu menunggu", supervision::expirePendingTimeouts);
         run("lease penyiapan", supervision::expireLeases);
         run("agent tidak berdenyut", supervision::markUnresponsive);
         run("agent hilang", supervision::markLost);

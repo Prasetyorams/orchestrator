@@ -53,5 +53,25 @@ class CreateJobRequestTest {
         assertFalse(request.countMalformed());
         assertNull(request.priority());
         assertEquals("Manual", request.source());
+        assertNull(request.pendingTimeoutMinutes(), "tanpa batas waktu menunggu");
+        assertFalse(request.pendingTimeoutMalformed());
+    }
+
+    @Test
+    @DisplayName("batas waktu menunggu: angka dan teks angka diterima, kosong berarti tanpa batas")
+    void pendingTimeout() {
+        assertEquals(90, CreateJobRequest.fromBody(Map.of("processName", "Tagihan", "pendingTimeoutMinutes", 90))
+                .pendingTimeoutMinutes());
+        assertEquals(90, CreateJobRequest.fromBody(Map.of("processName", "Tagihan", "pendingTimeoutMinutes", "90"))
+                .pendingTimeoutMinutes());
+
+        CreateJobRequest blank = CreateJobRequest.fromBody(Map.of("processName", "Tagihan", "pendingTimeoutMinutes", " "));
+        assertNull(blank.pendingTimeoutMinutes());
+        assertFalse(blank.pendingTimeoutMalformed());
+
+        CreateJobRequest fraction = CreateJobRequest.fromBody(
+                Map.of("processName", "Tagihan", "pendingTimeoutMinutes", "1.5"));
+        assertNull(fraction.pendingTimeoutMinutes());
+        assertTrue(fraction.pendingTimeoutMalformed(), "ditolak layanan, bukan dibulatkan atau diabaikan");
     }
 }

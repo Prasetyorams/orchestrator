@@ -503,6 +503,7 @@ RUNNING/ASSIGNED/PREPARING_SESSION/UNRESPONSIVE ──Stop──► STOPPING ─
 RUNNING/STOPPING ──diam 60 s──► UNRESPONSIVE ──disebut lagi──► RUNNING (STOPPING kalau sempat distop)
                                      └──5 menit──► FAULTED AgentLost (STOPPED kalau sempat distop)
 ASSIGNED/PREPARING_SESSION ──lease habis──► FAULTED LeaseExpired
+PENDING ──batas waktu menunggu habis (V40)──► FAULTED PendingTimeout
 ```
 
 `SUCCESSFUL`, `FAULTED`, `STOPPED` = akhir. Kegagalan yang **disimpulkan** Orchestrator
@@ -583,6 +584,7 @@ Laporan akhir: `{ "seq": 9, "state": "FAULTED", "errorCode": "WorkflowFailed", "
 | `AgentRestarted` | *(Orchestrator)* Agent tidak lagi menyebut job ini | Ya* |
 | `AgentLost` | *(Orchestrator)* Tidak ada kabar 5 menit | Ya* |
 | `LeaseExpired` | *(Orchestrator)* Tidak ada kabar selama penyiapan | Ya* |
+| `PendingTimeout` | *(Orchestrator, V40)* Tidak diambil robot sebelum batas waktu menunggunya habis | Tidak |
 
 \* **W3:** hanya kalau job **belum pernah RUNNING** — workflow yang sudah berjalan bisa saja
 sudah mengirim email atau mengisi data. Jumlah per proses (`maxRetries`, bawaan 1, maks 2, 0 =
@@ -1653,6 +1655,30 @@ dan tidak ada untuk mesin lain), `command` untuk Stop/Kill/Pause/Resume, `settin
 | key diganti → sambungan ditutup | ≤ ±2 dtk |
 
 **Belum** diuji dengan Robot Agent sungguhan, dan belum di jaringan bank.
+
+## Batas waktu menunggu job (10 Des 2026, V40)
+
+**Untuk tim robot: tidak ada yang wajib diubah.** Fitur ini sepenuhnya di sisi Orchestrator.
+
+"Schedule ending of job execution" kini ada di Start Job (dasbor) dan pemicu waktu (selang dan
+cron). Isinya batas berapa lama job boleh **menunggu** (PENDING) robot: 1 menit sampai 30 hari.
+Bawaannya tanpa batas waktu, sama seperti sebelumnya.
+
+- Dihitung sejak job dibuat. Job yang sudah diambil robot tidak terpengaruh: batas ini bukan
+  `timeoutSeconds`.
+- Job yang batasnya habis tidak lagi dikembalikan oleh klaim v1/v2 dan tidak dikirim lewat
+  push. Penyapu Orchestrator (tiap putaran pemantau, ±10 detik) menandainya
+  `FAULTED` / `PendingTimeout` dengan `failureInferred`. Peringatan "Pekerjaan gagal" dan
+  baris catatan WARN ikut dibuat. Job ini tidak diulang otomatis.
+- Percobaan ulang otomatis dan Jalankan Ulang membawa batas yang sama, dihitung lagi dari job
+  barunya.
+- `POST /api/jobs` menerima medan opsional `pendingTimeoutMinutes` (bilangan bulat
+  1–43200). Kosong atau tidak dikirim berarti tanpa batas. Nilai yang salah ditolak dengan
+  `400 PENDING_TIMEOUT_INVALID`. Activity Studio "Start Job" boleh menambahkannya; tanpa medan
+  itu perilakunya tidak berubah.
+- `GET /api/jobs/{id}` membawa `pendingTimeoutMinutes` dan `pendingExpiresAt`.
+  `POST/GET /api/triggers` membawa `pendingTimeoutMinutes`; untuk pemicu antrean nilainya
+  selalu null.
 
 ## Job untuk jalan lokal Open Assistant (8 Des 2026, V39)
 

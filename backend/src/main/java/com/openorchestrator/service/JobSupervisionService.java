@@ -45,6 +45,23 @@ public class JobSupervisionService {
     /** Petunjuk WebSocket ke Robot Agent (AgentPushService). */
     private final ApplicationEventPublisher events;
 
+    /**
+     * Batas waktu menunggu (V40) habis: tidak ada robot yang mengambil job-nya.
+     * Gagal dengan PendingTimeout — peringatan "Pekerjaan gagal" dibuat
+     * {@link JobOutcomeService}; tidak diulang otomatis.
+     */
+    @Transactional
+    public int expirePendingTimeouts() {
+        List<Map<String, Object>> expired = jobRepository.expirePendingTimeouts();
+
+        for (Map<String, Object> job : expired) {
+            logJob(job, LogLevel.WARN, (String) job.get("info"));
+            jobOutcomeService.afterFinished(job);
+        }
+
+        return expired.size();
+    }
+
     /** Lease penyiapan habis: agent hilang sebelum workflow mulai. Boleh diulang otomatis. */
     @Transactional
     public int expireLeases() {

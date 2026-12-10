@@ -68,6 +68,10 @@ export type Job = {
   targetMachineName?: string | null;
   /** Job lama yang dijalankan ulang menjadi job ini. */
   restartedFrom?: string | null;
+  /** Batas waktu menunggu (V40) dalam menit; null = tanpa batas waktu. */
+  pendingTimeoutMinutes?: number | null;
+  /** Kapan batas waktu menunggu habis: createdAt + pendingTimeoutMinutes. */
+  pendingExpiresAt?: string | null;
   /** Diminta dimatikan paksa: robot menerima KillJob tanpa menunggu jeda berhenti. */
   killRequestedAt?: string | null;
   /** Dasbor meminta jeda. Job tetap RUNNING. */
@@ -517,6 +521,8 @@ export type Trigger = {
   itemsActivationThreshold?: number | null;
   maxNumberOfPendingAndRunningJobsAllowed?: number | null;
   checkIntervalSeconds?: number | null;
+  /** Batas waktu menunggu job-nya (V40), hanya pemicu waktu; null = tanpa batas waktu. */
+  pendingTimeoutMinutes?: number | null;
 };
 
 /** Kalender hari non-kerja (V16), seperti Non-Working Days di UiPath. */

@@ -29,6 +29,12 @@ public final class AgentErrorCodes {
     public static final String LEASE_EXPIRED = "LeaseExpired";
     /** V20: library yang dibutuhkan paketnya tidak ada di feed library; disimpulkan saat klaim. Tidak diulang otomatis. */
     public static final String LIBRARY_NOT_FOUND = "LibraryNotFound";
+    /**
+     * V40: job masih PENDING saat batas waktu menunggunya habis — tidak ada robot
+     * yang mengambilnya. Tidak diulang otomatis: ulangannya akan menunggu robot
+     * yang sama tidak datangnya.
+     */
+    public static final String PENDING_TIMEOUT = "PendingTimeout";
 
     /** Kode sebelum workflow sempat berjalan — hanya ini yang boleh diulang otomatis. */
     public static final Set<String> RETRYABLE = Set.of(

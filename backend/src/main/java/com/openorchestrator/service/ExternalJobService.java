@@ -205,7 +205,8 @@ public class ExternalJobService {
         }
 
         JobsCreatedResponse created = jobService.create(principal, new CreateJobRequest(null, robotName, machineName,
-                JOB_SOURCE, null, inputJson, folderId.toString(), null, 1, false, processId.toString(), null, null));
+                JOB_SOURCE, null, inputJson, folderId.toString(), null, 1, false, processId.toString(), null, null,
+                null, false));
         UUID jobId = UUID.fromString(created.id());
 
         jobRepository.markUnattendedOnly(jobId);

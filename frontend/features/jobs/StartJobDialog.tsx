@@ -18,6 +18,11 @@ import {
   SESSION_HINTS,
   SESSION_OPTIONS,
 } from "@/features/jobs/jobLabels";
+import {
+  PendingTimeoutField,
+  pendingTimeoutFromMinutes,
+  pendingTimeoutMinutes,
+} from "@/features/jobs/PendingTimeoutField";
 import { CollapsibleSection, LabeledControl, SideButton } from "@/features/jobs/StartJobFields";
 import { usePermissions } from "@/hooks/usePermissions";
 import { useT } from "@/lib/i18n";
@@ -78,6 +83,9 @@ export function StartJobDialog({
   const [inputText, setInputText] = useState("");
   const [settingsOpen, setSettingsOpen] = useState(true);
   const [argumentsOpen, setArgumentsOpen] = useState(false);
+  // "Schedule ending of job execution" (V40): bawaannya tanpa batas waktu menunggu.
+  const [pendingTimeout, setPendingTimeout] = useState(() => pendingTimeoutFromMinutes(null));
+  const [endingOpen, setEndingOpen] = useState(false);
   const [isSent, setSent] = useState(false);
   const [error, setError] = useState("");
   const [assign, setAssign] = useState(false);
@@ -136,6 +144,7 @@ export function StartJobDialog({
   const effectivePriority = priority === "Inherited" ? processPriority : priority;
 
   const countError = validateCount(runCount);
+  const pendingLimit = pendingTimeoutMinutes(pendingTimeout);
   const withoutRuntime = choices.isSuccess && availableRuntimes.length === 0;
 
   // Penjaga klik ganda yang berlaku SEKETIKA. isPending dan tombol yang mati
@@ -155,6 +164,7 @@ export function StartJobDialog({
         count: Number(runCount),
         priority: priority,
         sessionPolicy: session || undefined,
+        pendingTimeoutMinutes: pendingLimit.minutes ?? undefined,
         inputJson: inputText.trim() || undefined,
         source: "Dashboard",
       }),
@@ -198,6 +208,7 @@ export function StartJobDialog({
     if (!processName) return setError(t("Pilih prosesnya dulu."));
     if (!selectedRuntime) return setError(t("Tidak ada runtime yang tersedia. Untuk menjalankan job, daftarkan mesin ke folder ini dan pastikan mesinnya punya runtime."));
     if (countError) return setSettingsOpen(true);
+    if (pendingLimit.error) return setEndingOpen(true);
 
     // JSON diperiksa DI SINI. Dikirim apa adanya, yang gagal justru robotnya
     // saat sudah mulai berjalan — dan kegagalan di sana terlihat sebagai
@@ -449,6 +460,15 @@ export function StartJobDialog({
             ))}
           </select>
         </LabeledControl>
+      </CollapsibleSection>
+
+      <CollapsibleSection
+        title={t("Jadwalkan akhir eksekusi job")}
+        hint={t("Batas waktu job menunggu robot. Job yang belum diambil robot sampai batas ini dihentikan dan dicatat gagal.")}
+        open={endingOpen}
+        onToggle={() => setEndingOpen(!endingOpen)}
+      >
+        <PendingTimeoutField id="mulai-batas-menunggu" value={pendingTimeout} onChange={setPendingTimeout} showError={isSent} />
       </CollapsibleSection>
 
       <CollapsibleSection title={t("Argumen masukan")} open={argumentsOpen} onToggle={() => setArgumentsOpen(!argumentsOpen)}>

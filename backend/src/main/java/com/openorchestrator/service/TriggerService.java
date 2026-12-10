@@ -75,6 +75,7 @@ public class TriggerService {
         // yang salah baru ketahuan pada putaran penjadwal berikutnya, dan orang
         // yang menekan "Buat pemicu" sudah pergi.
         if (request.isQueue()) validateQueueNumbers(request);
+        PendingTimeouts.validate(request.pendingTimeoutMinutes(), false);
 
         if (request.usesCron() && !Cron.isValid(request.cron())) {
             throw ApiException.badRequest("Ekspresi cron tidak sah: " + request.cron()

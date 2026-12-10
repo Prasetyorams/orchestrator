@@ -54,6 +54,14 @@ export function DetailDialog({ job: jobSummary, onClose }: { job: Job | null; on
         <DetailField fallback="-" label={t("Sumber")} value={job.source} />
         <DetailField fallback="-" label={t("Dimulai")} value={dateTimeOf(job.startedAt)} />
         <DetailField fallback="-" label={t("Selesai")} value={dateTimeOf(job.endedAt)} />
+        <DetailField
+          fallback="-"
+          label={t("Batas waktu menunggu")}
+          value={job.pendingExpiresAt ? t("Sampai {0}", dateTimeOf(job.pendingExpiresAt)) : t("Tanpa batas")}
+        />
+        {job.contractVersion !== 2 && job.errorCode ? (
+          <DetailField fallback="-" label={t("Kode galat")} value={job.errorCode} />
+        ) : null}
         {job.pausedSeconds ? <DetailField fallback="-" label={t("Lama dijeda")} value={t("{0} detik", job.pausedSeconds)} /> : null}
         {job.contractVersion === 2 ? (
           <>

@@ -137,7 +137,7 @@ public class TriggerFiringService {
                 trigger.processName(), trigger.robotName(), null, null, TRIGGER_JOB_SOURCE,
                 trigger.priority() == null ? DEFAULT_PRIORITY : JobPriorities.storedOrNormal(trigger.priority()),
                 "Dijadwalkan oleh pemicu '" + trigger.name() + "'.", null, null, trigger.sessionPolicy(), trigger.id(),
-                null));
+                null, trigger.pendingTimeoutMinutes()));
 
         triggerRepository.recordRun(trigger.id(), nextRunAt);
 

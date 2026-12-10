@@ -107,7 +107,7 @@ public class QueueTriggerService {
                     trigger.processName(), trigger.robotName(), null, null, TriggerFiringService.TRIGGER_JOB_SOURCE,
                     priority, "Dijadwalkan oleh pemicu antrean '" + trigger.name() + "' (antrean "
                             + trigger.queueName() + ").", null, null, trigger.sessionPolicy(), trigger.id(),
-                    trigger.queueName()));
+                    trigger.queueName(), null));
             logRepository.insertSystemEntry(trigger.tenantId(), "Pemicu antrean '" + trigger.name()
                     + "' menjadwalkan " + trigger.processName() + ": " + newItems + " butir baru di antrean "
                     + trigger.queueName() + ".", trigger.processName(), jobId);

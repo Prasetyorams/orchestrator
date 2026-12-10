@@ -75,6 +75,8 @@ public class JobRepository {
             lease_expires_at, running_at, unresponsive_since, stop_requested_at,
             session_id, windows_user, executor_pid, timeout_seconds, stop_grace_seconds,
             package_name, package_version, package_sha256, paused_at, session_policy,
+            pending_timeout_minutes,
+            created_at + make_interval(mins => pending_timeout_minutes) AS pending_expires_at,
             """ + ACTION_COLUMNS;
 
     /** Yang dikembalikan saat job berubah keadaan — cukup untuk peringatan dan percobaan ulang. */
@@ -146,18 +148,19 @@ public class JobRepository {
      * @param sessionPolicy     kebijakan sesi sesudah job (V23); null = ikut robot
      * @param triggerId         pemicu yang membuatnya (V25), atau null
      * @param queueName         antrean pemicu antrean yang membuatnya (V25), atau null
+     * @param pendingTimeoutMinutes batas waktu menunggu (V40); null = tanpa batas waktu
      */
     public record NewJob(UUID id, UUID tenantId, UUID folderId, String processName, String targetRobotName,
                          String targetMachineName, String runtimeType, String source, String priority,
                          String info, String inputJson, UUID restartedFrom, String sessionPolicy, UUID triggerId,
-                         String queueName) {
+                         String queueName, Integer pendingTimeoutMinutes) {
 
         /** Tanpa pemicu: Start Job, Studio, Jalankan Ulang. */
         public NewJob(UUID id, UUID tenantId, UUID folderId, String processName, String targetRobotName,
                       String targetMachineName, String runtimeType, String source, String priority, String info,
-                      String inputJson, UUID restartedFrom, String sessionPolicy) {
+                      String inputJson, UUID restartedFrom, String sessionPolicy, Integer pendingTimeoutMinutes) {
             this(id, tenantId, folderId, processName, targetRobotName, targetMachineName, runtimeType, source,
-                    priority, info, inputJson, restartedFrom, sessionPolicy, null, null);
+                    priority, info, inputJson, restartedFrom, sessionPolicy, null, null, pendingTimeoutMinutes);
         }
     }
 
@@ -171,12 +174,13 @@ public class JobRepository {
                 INSERT INTO jobs
                     (id, tenant_id, folder_id, process_name, robot_name, target_robot_name, machine_name,
                      state, source, priority, progress, info, input_json, created_at,
-                     target_machine_name, runtime_type, restarted_from, session_policy, trigger_id, queue_name)
-                VALUES (?, ?, ?, ?, ?, ?, ?, 'PENDING', ?, ?, 0, ?, ?, now(), ?, ?, ?, ?, ?, ?)
+                     target_machine_name, runtime_type, restarted_from, session_policy, trigger_id, queue_name,
+                     pending_timeout_minutes)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 'PENDING', ?, ?, 0, ?, ?, now(), ?, ?, ?, ?, ?, ?, ?)
                 """, job.id(), job.tenantId(), job.folderId(), job.processName(), job.targetRobotName(),
                 job.targetRobotName(), null, job.source(), job.priority(), job.info(), job.inputJson(),
                 job.targetMachineName(), job.runtimeType(), job.restartedFrom(), job.sessionPolicy(),
-                job.triggerId(), job.queueName());
+                job.triggerId(), job.queueName(), job.pendingTimeoutMinutes());
     }
 
     /**
@@ -312,6 +316,10 @@ public class JobRepository {
                        SELECT j.id FROM jobs j
                         WHERE j.tenant_id = ?
                           AND j.state = 'PENDING'
+                          -- Batas waktu menunggu (V40) yang sudah habis: tidak diambil
+                          -- lagi, walau penyapu belum sempat menandainya gagal.
+                          AND (j.pending_timeout_minutes IS NULL
+                               OR j.created_at + make_interval(mins => j.pending_timeout_minutes) > now())
                           -- Job aplikasi eksternal (V27) hanya untuk Robot Agent unattended.
                           AND NOT j.unattended_only
                           AND EXISTS (SELECT 1 FROM robot)
@@ -408,6 +416,10 @@ public class JobRepository {
                         CROSS JOIN LATERAL (SELECT %s AS is_background) kind
                         WHERE j.tenant_id = ?
                           AND j.state = 'PENDING'
+                          -- Batas waktu menunggu (V40) yang sudah habis: tidak diambil
+                          -- lagi, walau penyapu belum sempat menandainya gagal.
+                          AND (j.pending_timeout_minutes IS NULL
+                               OR j.created_at + make_interval(mins => j.pending_timeout_minutes) > now())
                           -- Job aplikasi eksternal (V27): hanya robot bertipe Unattended.
                           AND (NOT j.unattended_only
                                OR EXISTS (SELECT 1 FROM robots ur WHERE ur.id = ? AND ur.type = 'Unattended'))
@@ -912,6 +924,8 @@ public class JobRepository {
                   JOIN robots r ON r.tenant_id = j.tenant_id AND r.machine_id IS NOT NULL
                   JOIN machines m ON m.id = r.machine_id
                  WHERE j.id = ? AND j.state = 'PENDING'
+                   AND (j.pending_timeout_minutes IS NULL
+                        OR j.created_at + make_interval(mins => j.pending_timeout_minutes) > now())
                    AND (NOT j.unattended_only OR r.type = 'Unattended')
                    AND (j.robot_name = r.name
                         OR ((j.robot_name IS NULL OR j.robot_name = '')
@@ -949,6 +963,34 @@ public class JobRepository {
     // -----------------------------------------------------------------
     // Pemantauan berkala (JobSupervisionService)
     // -----------------------------------------------------------------
+
+    /**
+     * Batas waktu menunggu (V40) habis: job yang masih PENDING ditandai gagal.
+     * Durasinya ditulis seperti {@code PendingTimeouts.describe}, di kueri yang
+     * sama supaya job yang baru saja diambil robot tidak ikut tertandai.
+     */
+    public List<Map<String, Object>> expirePendingTimeouts() {
+        return database.queryRows("""
+                UPDATE jobs
+                   SET state = 'FAULTED',
+                       error_code = 'PendingTimeout',
+                       failure_inferred = TRUE,
+                       progress = 100,
+                       ended_at = now(),
+                       info = 'Batas waktu menunggu habis (' || concat_ws(' ',
+                                  CASE WHEN pending_timeout_minutes >= 1440
+                                       THEN pending_timeout_minutes / 1440 || ' hari' END,
+                                  CASE WHEN mod(pending_timeout_minutes, 1440) >= 60
+                                       THEN mod(pending_timeout_minutes, 1440) / 60 || ' jam' END,
+                                  CASE WHEN mod(pending_timeout_minutes, 60) > 0
+                                       THEN mod(pending_timeout_minutes, 60) || ' menit' END)
+                              || '); tidak ada robot yang mengambil job ini.'
+                 WHERE state = 'PENDING'
+                   AND pending_timeout_minutes IS NOT NULL
+                   AND created_at + make_interval(mins => pending_timeout_minutes) <= now()
+             RETURNING %s
+                """.formatted(OUTCOME_COLUMNS));
+    }
 
     /** Lease penyiapan habis tanpa kabar: agent hilang sebelum workflow mulai. */
     public List<Map<String, Object>> expireLeases() {
@@ -1094,10 +1136,12 @@ public class JobRepository {
                 INSERT INTO jobs
                     (id, tenant_id, folder_id, process_name, robot_name, target_robot_name, state, source,
                      priority, progress, info, input_json, created_at, attempt, retry_of,
-                     target_machine_name, runtime_type, session_policy, trigger_id, queue_name)
+                     target_machine_name, runtime_type, session_policy, trigger_id, queue_name,
+                     pending_timeout_minutes)
                 SELECT ?, tenant_id, folder_id, process_name, target_robot_name, target_robot_name, 'PENDING',
                        'Retry', priority, 0, ?, input_json, now(), attempt + 1, id,
-                       target_machine_name, runtime_type, session_policy, trigger_id, queue_name
+                       target_machine_name, runtime_type, session_policy, trigger_id, queue_name,
+                       pending_timeout_minutes
                   FROM jobs WHERE id = ?
                 """, retryId, info, UUID.fromString((String) failed.get("id")));
 

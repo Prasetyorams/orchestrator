@@ -1223,4 +1223,19 @@ export const JV: Record<string, string> = {
   "Ubah lebar kolom {0}": "Owahi ambané kolom {0}",
   "Seret untuk mengubah lebar kolom. Klik ganda untuk mengembalikan lebar bawaan.":
     "Sèrèt kanggo ngowahi ambané kolom. Klik kaping pindho kanggo mbalèkaké ambané gawan.",
+  // batas waktu menunggu job (V40)
+  "Jadwalkan akhir eksekusi job": "Jadwalaké pungkasané eksekusi job",
+  "Batas waktu job menunggu robot. Job yang belum diambil robot sampai batas ini dihentikan dan dicatat gagal.":
+    "Wates wektu job ngenteni robot. Job sing durung dijupuk robot nganti wates iki diandhegaké lan dicathet gagal.",
+  "Hentikan job yang masih menunggu (pending) sesudah": "Andhegaké job sing isih ngenteni (pending) sakwisé",
+  "hari": "dina",
+  "jam": "jam",
+  "menit": "menit",
+  "Dihitung sejak job dibuat. Job yang belum diambil robot sampai batas ini dihentikan dan dicatat gagal (PendingTimeout). Job yang sudah berjalan tidak terpengaruh.":
+    "Diétung wiwit job digawé. Job sing durung dijupuk robot nganti wates iki diandhegaké lan dicathet gagal (PendingTimeout). Job sing wis mlaku ora kena.",
+  "Tanpa batas waktu: job menunggu sampai ada robot yang tersedia.": "Tanpa wates wektu: job ngenteni nganti ana robot sing kasedhiya.",
+  "Isi hari, jam, dan menit dengan bilangan bulat.": "Isènana dina, jam, lan menit nganggo wilangan bunder.",
+  "Batas waktu menunggu paling sedikit 1 menit.": "Wates wektu ngenteni paling sethithik 1 menit.",
+  "Batas waktu menunggu paling lama 30 hari.": "Wates wektu ngenteni paling suwé 30 dina.",
+  "Batas waktu menunggu": "Wates wektu ngenteni",
 };
